@@ -4,7 +4,7 @@ Each session does the first "pending" or "partial" step in the table below.
 Rules: CLAUDE.md -> "Session routine". When a phase ends, its gate step puts
 the next phase's table here.
 
-**Next step:** phase-7/02b-emergencies
+**Next step:** phase-7/02b-emergencies (partial, see Remaining in its note)
 **Report counter:** 2/4 completed steps (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-28-phase-6-phase-end.md
 **Completed phases:** 0, 1, 2, 3, 4, 5, 6
@@ -29,7 +29,7 @@ the next phase's table here.
 | --- | --- | --- |
 | [01-hardening](steps/phase-7/01-hardening.md) | done | e878aa4 |
 | [02a-guide](steps/phase-7/02a-guide.md) | done | 86d6bd3 |
-| [02b-emergencies](steps/phase-7/02b-emergencies.md) | pending | |
+| [02b-emergencies](steps/phase-7/02b-emergencies.md) | partial | ea76b6e |
 | [03-packaging](steps/phase-7/03-packaging.md) | pending | |
 | [04-load-test](steps/phase-7/04-load-test.md) | pending | |
 | [05-gate](steps/phase-7/05-gate.md) | pending | |
@@ -37,6 +37,12 @@ the next phase's table here.
 ## Handover notes (last 3)
 
 Older notes: docs/history/phase-0.md, docs/history/phase-1.md, docs/history/phase-2.md, docs/history/phase-3.md, docs/history/phase-4.md, docs/history/phase-5.md, docs/history/phase-6.md
+
+### phase-7/02b-emergencies — partial (ea76b6e)
+- What exists: docs/emergencies.md, docs/tr/{kilavuz,acil-durumlar}.md, docs/pilot.md, docs/images/console.png; `store.Open` makes its directory (found by following the guide).
+- Next step will use: scripts/install-test.sh already covers parts 2 and 3 of the guide with a test CA (init, check, start, setup, services, backup, verify).
+- Run: `go test ./internal/cli -run Docs`
+- Remaining: follow docs/guide.md word for word on a bare Debian container, parts 4 to 6 above all; find where the NetBird dashboard sets the network range and write it into both languages.
 
 ### phase-7/02a-guide — done (86d6bd3)
 - What exists: docs/guide.md, `peergate setup` (internal/cli/setup.go, `netbird.SetUp`), docs test (internal/cli/docs_test.go: dead links, unknown options), README without plans.
@@ -51,13 +57,6 @@ Older notes: docs/history/phase-0.md, docs/history/phase-1.md, docs/history/phas
 - Run: `scripts/install-test.sh`
 - Decision: D-042, D-043.
 - Open/problem: `remove` of the gateway script has still never run: it deletes things, the user has to agree first; taken over into 05-gate. No limit of connections on port 443 (docs/security.md, Known limits).
-
-### phase-6/04-gate — done (b7e3eef)
-- What exists: fixes from an independent review: own limit for the password of actions, no limit by address behind the tunnel, e-mail goes on without refused mailboxes, a worse problem is told at once, the heartbeat stops if alerts are dead, no markup from device names in webhooks, a cap on sessions and logins. docs/steps/phase-7/*.
-- Next step will use: `govulncheck` and `npm audit` found nothing on 2026-12-28 (run by hand); actions in ci.yml are pinned to major versions only.
-- Run: `go test -race ./internal/alert ./internal/api`
-- Decision: D-041.
-- Open/problem: `remove` of the gateway script has still never run: it deletes things, and the user has to agree first. Taken over into phase-7/01-hardening.
 
 ## Tried and rejected
 - (nothing yet)

@@ -10,6 +10,13 @@
 
 ## Handover notes
 
+### phase-6/04-gate — done (b7e3eef)
+- What exists: fixes from an independent review: own limit for the password of actions, no limit by address behind the tunnel, e-mail goes on without refused mailboxes, a worse problem is told at once, the heartbeat stops if alerts are dead, no markup from device names in webhooks, a cap on sessions and logins. docs/steps/phase-7/*.
+- Next step will use: `govulncheck` and `npm audit` found nothing on 2026-12-28 (run by hand); actions in ci.yml are pinned to major versions only.
+- Run: `go test -race ./internal/alert ./internal/api`
+- Decision: D-041.
+- Open/problem: `remove` of the gateway script has still never run: it deletes things, and the user has to agree first. Taken over into phase-7/01-hardening.
+
 ### phase-6/03-console-actions — done (83ac10e)
 - What exists: internal/api/actions.go (`Actions`, `acting`, confirm, keys, gateway script, backup), `enroll.Targets`, `backup.Options.KeepAll`, web/src/action.tsx (`ActionDialog`, `useCan`), page "Add a device", buttons on the pages of sites and backups; `peergate serve --netbird-action-token --plan --backup-recipient`.
 - Next step will use: `scripts/serve-test.sh` (makes and revokes a key in a browser), `scripts/install-test.sh` (backup from the console).
