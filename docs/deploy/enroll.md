@@ -7,8 +7,9 @@ administrator:
 export NB_MANAGEMENT_URL=https://netbird.example.com
 read -rs NB_PAT && export NB_PAT
 ```
-`peergate key` writes to the audit log of peergate's database; give the file with
-`--db` if it is not in the default place.
+`peergate key` writes to an audit log on the computer where you run it: as root in
+`/var/lib/peergate/peergate.db`, otherwise in your settings, on Linux in
+`~/.config/peergate/peergate.db`. The console shows only the log of its own server.
 
 ## A new site
 1. Add `sites/<site>.yaml` to the plan and apply it ([plan.md](../plan.md)). If

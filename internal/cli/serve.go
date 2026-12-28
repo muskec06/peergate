@@ -33,8 +33,6 @@ import (
 	"github.com/muskec06/peergate/internal/store"
 )
 
-const defaultDB = "/var/lib/peergate/peergate.db"
-
 func runServe(args []string, stdout, stderr io.Writer) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

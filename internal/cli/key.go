@@ -32,7 +32,8 @@ Options:
   --days <n>   how long the key can be used, 1 to 30 (default 1)
   --uses <n>   for how many devices, 1 to 100 (default 1)
   --db <file>  database of peergate with the audit log
-               (default ` + defaultDB + `)
+               (default for root ` + defaultDB + `,
+               for others peergate/peergate.db where programs keep settings)
 `
 
 func runKey(args []string, stdout, stderr io.Writer) int {
@@ -43,7 +44,7 @@ func runKey(args []string, stdout, stderr io.Writer) int {
 	action := args[0]
 	fs := flag.NewFlagSet("key", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	db := fs.String("db", defaultDB, "")
+	db := fs.String("db", ownDB(), "")
 	days := fs.Int("days", 1, "")
 	uses := fs.Int("uses", 1, "")
 	err := fs.Parse(args[1:])

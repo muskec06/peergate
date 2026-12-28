@@ -32,6 +32,8 @@ As root on the server:
    ```
    peergate init --role primary --domain netbird.example.com --acme-email you@example.com --out /opt/peergate
    ```
+   Copy `/opt/peergate/.env` to a safe place off the server: without it nobody can use
+   the database.
 3. Put the token behind `CF_DNS_API_TOKEN=` in `/opt/peergate/.env`.
 4. In the firewall of the provider allow 443/tcp **only from your own address** and from
    the server itself; until step 6 anybody who gets there could become the administrator.
@@ -55,8 +57,9 @@ As root on the server:
    peergate backup keygen --out peergate-backup.key
    ```
    Store the file in two safe places. Copy the public key that is shown (`age1...`).
-2. On the server install the services as in [deploy/systemd.md](deploy/systemd.md), with the
-   public key in `/etc/peergate/options`. With one server leave `peergate-pull.timer` out.
+2. On the server, in the directory of the unpacked archive, install the services as in
+   [deploy/systemd.md](deploy/systemd.md), with the public key in `/etc/peergate/options`.
+   With one server leave `peergate-pull.timer` out.
 3. Make a backup now and look at it:
    ```
    systemctl start peergate-backup

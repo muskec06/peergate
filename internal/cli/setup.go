@@ -29,7 +29,7 @@ func setUp(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	var admin netbird.FirstAdmin
 	url := fs.String("url", "", "`address` of the server")
-	db := fs.String("db", defaultDB, "database `file` of peergate with the audit log")
+	db := fs.String("db", ownDB(), "database `file` of peergate with the audit log")
 	fs.StringVar(&admin.Email, "email", "", "`address` the administrator logs in with")
 	fs.StringVar(&admin.Name, "name", "", "`name` of the administrator")
 	fs.BoolVar(&admin.WithToken, "token", false, "also write an API token for one day to standard output; the server\nmust have been started with NB_SETUP_PAT_ENABLED=true")

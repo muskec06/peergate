@@ -32,6 +32,8 @@ Sunucuda root olarak:
    ```
    peergate init --role primary --domain netbird.example.com --acme-email siz@example.com --out /opt/peergate
    ```
+   `/opt/peergate/.env` dosyasını sunucu dışında güvenli bir yere kopyalayın: onsuz
+   veritabanı kullanılamaz.
 3. Token'ı `/opt/peergate/.env` içinde `CF_DNS_API_TOKEN=` satırının sonuna yazın.
 4. Sağlayıcının güvenlik duvarında 443/tcp'yi **yalnızca kendi adresinize** ve sunucunun
    kendisine açın; 6. adıma kadar buraya ulaşan herkes yönetici olabilir.
@@ -55,7 +57,7 @@ Sunucuda root olarak:
    peergate backup keygen --out peergate-backup.key
    ```
    Dosyayı iki güvenli yerde saklayın. Gösterilen açık anahtarı (`age1...`) kopyalayın.
-2. Sunucuda servisleri [../deploy/systemd.md](../deploy/systemd.md) sayfasındaki gibi kurun;
+2. Sunucuda, açtığınız arşivin klasöründe, servisleri [../deploy/systemd.md](../deploy/systemd.md) sayfasındaki gibi kurun;
    açık anahtar `/etc/peergate/options` içine yazılır. Tek sunucuda `peergate-pull.timer`
    gerekmez.
 3. Şimdi bir yedek alın ve bakın:
