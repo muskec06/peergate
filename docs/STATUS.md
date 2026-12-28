@@ -36,7 +36,7 @@ the next phase's table here.
 
 Phase 0 notes: docs/history/phase-0.md
 
-### phase-0/04-gate — done (see git log)
+### phase-0/04-gate — done (6cc9744)
 - What exists: step files in docs/steps/phase-1, phase report in docs/reports, Phase 0 table and notes in docs/history/phase-0.md.
 - Next step will use: deploy/lab (compose, config.yaml, postgres-init.sql) as the model for the templates; `cli.Run` with the `init` entry in `planned`; NetBird version in scripts/lab.sh.
 - Run: `scripts/lab.sh up && go test -tags lab ./...`

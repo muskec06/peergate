@@ -9,7 +9,7 @@ The foundation is in place: Go skeleton, a container lab with a real NetBird ser
 | 01-skeleton | fcbc5b0 | Module, CLI, setup script, CI, license and docs structure |
 | 02-lab | d46b775 | NetBird 0.86.0 on PostgreSQL with two clients, started by one script |
 | 03-netbird-client | 949ef4f | API client for peers, groups, keys, policies, routes, networks, events and account |
-| 04-gate | this push | All checks run, Phase 1 planned |
+| 04-gate | 6cc9744 | All checks run, Phase 1 planned |
 
 ## Measurements
 | Metric | Value | Previous | Target |

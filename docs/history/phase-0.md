@@ -5,7 +5,7 @@
 | [01-skeleton](../steps/phase-0/01-skeleton.md) | done | fcbc5b0 |
 | [02-lab](../steps/phase-0/02-lab.md) | done | d46b775 |
 | [03-netbird-client](../steps/phase-0/03-netbird-client.md) | done | 949ef4f |
-| [04-gate](../steps/phase-0/04-gate.md) | done | see git log |
+| [04-gate](../steps/phase-0/04-gate.md) | done | 6cc9744 |
 
 ## Handover notes
 
