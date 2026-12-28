@@ -4,8 +4,8 @@ Each session does the first "pending" or "partial" step in the table below.
 Rules: CLAUDE.md -> "Session routine". When a phase ends, its gate step puts
 the next phase's table here.
 
-**Next step:** phase-0/03-netbird-client
-**Report counter:** 2/4 completed steps (interim report at 4; phase report at phase end)
+**Next step:** phase-0/04-gate
+**Report counter:** 3/4 completed steps (interim report at 4; phase report at phase end)
 **Last report:** none yet
 **Completed phases:** none
 
@@ -29,10 +29,17 @@ the next phase's table here.
 | --- | --- | --- |
 | [01-skeleton](steps/phase-0/01-skeleton.md) | done | fcbc5b0 |
 | [02-lab](steps/phase-0/02-lab.md) | done | d46b775 |
-| [03-netbird-client](steps/phase-0/03-netbird-client.md) | pending | |
+| [03-netbird-client](steps/phase-0/03-netbird-client.md) | done | 949ef4f |
 | [04-gate](steps/phase-0/04-gate.md) | pending | |
 
 ## Handover notes (last 3)
+
+### phase-0/03-netbird-client — done (949ef4f)
+- What exists: internal/netbird: client.go (`New`, `APIError`, `IsNotFound`, retry), audit.go (`Auditor`), types.go, api.go (peers, groups, setup keys, policies, routes, networks with resources and routers, audit events, account); fixtures in testdata; internal/lab/netbird_test.go.
+- Next step will use: nothing new; the gate runs all checks. Later phases: `netbird.New(Config{BaseURL, Token, Auditor})`, `Auditor.Begin(ctx, Change) (done func(Result), err error)`.
+- Run: `go test ./internal/netbird`; with the lab up: `go test -tags lab ./internal/lab`
+- Decision: D-014. Checked version: OpenAPI document of NetBird 0.86.0; no endpoint used here is paginated.
+- Open/problem: NetBird PUT replaces the whole object (a group update without peers empties the group), so build updates with the `Request()` methods. NetBird 0.86.0 ignores `enabled: false` when creating a network router; the client corrects it with a second call. Deleting a missing group answers 400, not 404.
 
 ### phase-0/02-lab — done (d46b775)
 - What exists: deploy/lab (compose, config.yaml, postgres-init.sql), scripts/lab.sh (up, down, status, logs), internal/lab/lab_test.go (tag `lab`), CI job `lab`; scripts/setup.sh now starts dockerd, so the lab also runs in the cloud session.
