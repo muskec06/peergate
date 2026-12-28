@@ -9,6 +9,13 @@
 
 ## Handover notes
 
+### phase-5/02-gateway-script — done (c7c328e)
+- What exists: internal/enroll/gateway.sh.tmpl (check, install, status, remove), `enroll.GatewayScript`, `peergate gateway script <dir> <site>`, `deploy.NetBirdVersion`.
+- Next step will use: the script reads the key from stdin; `NETBIRD_TARBALL` replaces the download.
+- Run: `scripts/enroll-test.sh`
+- Decision: D-036.
+- Open/problem: `remove` has never run, neither here nor in CI; test it before the pilot. The checksums in gateway.go belong to NetBird 0.86.0 and change with versions.env.
+
 ### phase-5/01-setup-keys — done (d87cb7e)
 - What exists: internal/enroll/keys.go (`NewKey`, `Keys`, `Revoke`), `peergate key gateway|role|list|revoke`.
 - Next step will use: `peergate key gateway <site>` writes only the key to stdout.
