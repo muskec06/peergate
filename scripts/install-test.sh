@@ -72,10 +72,14 @@ api_test() {
     -e "INSTALL_API_URL=$url" -e INSTALL_API_TOKEN "netbirdio/netbird:$NETBIRD_VERSION" -test.count=1 >>"$log" 2>&1
 }
 
+# Clients reach each other over signal and relay before their connection to
+# management is back, so both have to be waited for.
+managed() { [ "$(api GET "$url/api/peers" | jq '[.[] | select(.connected)] | length')" = 2 ]; }
 wait_clients() {
   for c in client-a client-b; do
     wait_for 120 "$c" "$c to reach the other client" client_connected "$c"
   done
+  wait_for 120 netbird-server "both clients to be connected to management" managed
 }
 
 # IDs of all peers; enrolling again would change them.
