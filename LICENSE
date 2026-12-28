@@ -1,0 +1,24 @@
+Copyright (c) 2026 Mustafa Keceli. All rights reserved.
+
+This repository and everything in it (source code, documentation, designs and
+other materials, together "the Software") is proprietary and confidential
+property of the copyright holder.
+
+No license or other right is granted to any person or organization, by
+implication, estoppel or otherwise. In particular, without prior written
+permission from the copyright holder you may NOT:
+
+  - use, run or deploy the Software, in whole or in part;
+  - copy, modify, merge, translate or create derivative works of it;
+  - publish, distribute, sublicense, sell or offer it as a service.
+
+The Software may be publicly visible on a code hosting service. Public
+visibility does not grant any right beyond what that service's terms of
+service strictly require (for example viewing the repository on that service).
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED. IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM,
+DAMAGES OR OTHER LIABILITY ARISING FROM THE SOFTWARE OR ITS USE.
+
+Licensing inquiries: contact the copyright holder through the repository
+owner's GitHub profile (github.com/muskec06).

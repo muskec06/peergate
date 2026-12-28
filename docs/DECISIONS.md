@@ -1,0 +1,19 @@
+# Permanent decisions
+
+Read by every session. One line: `D-NNN | date | step | decision | reason`.
+A changed decision is not deleted; append "-> replaced by D-MMM".
+
+| No | Date | Step | Decision | Reason |
+| --- | --- | --- | --- | --- |
+| D-001 | 2026-12-28 | planning | Base is self-hosted NetBird, unmodified; peergate is an operations layer, not a VPN | Mature WireGuard mesh with UI and API; writing a control plane or crypto is risk without value |
+| D-002 | 2026-12-28 | planning | Scope: up to ~1000 devices, several networks, one primary and one cold-standby VPS | User scope; active-active HA needs NetBird's commercial license |
+| D-003 | 2026-12-28 | planning | NetBird store is PostgreSQL from day one | Recommended for production; consistent dumps while running; no later migration |
+| D-004 | 2026-12-28 | planning | No NetBird AGPL server code in this repo; only REST API, official Terraform provider, unmodified images | Keeps peergate's proprietary license clean |
+| D-005 | 2026-12-28 | planning | Single organization; no multi-tenancy | User choice; a self-hosted NetBird deployment is a single account |
+| D-006 | 2026-12-28 | planning | Failover is manual (script run by a human after an alert), never automatic | Two management servers active at once would corrupt state |
+| D-007 | 2026-12-28 | planning | Plan apply reuses the official NetBird Terraform provider; peergate generates and validates, does not reimplement reconciliation | Avoids competing with a free official tool |
+| D-008 | 2026-12-28 | planning | Backend Go single binary with embedded web console; own state in SQLite | One file to deploy next to a compose file; same ecosystem as NetBird |
+| D-009 | 2026-12-28 | planning | Console is React + TypeScript + Vite; Turkish and English via i18n from the first screen | User choice; same web stack as the user's other projects |
+| D-010 | 2026-12-28 | planning | License: proprietary, all rights reserved, copyright Mustafa Keceli; repo public only so GitHub Actions can run, later private | User choice; an open license could not be withdrawn after publication |
+| D-011 | 2026-12-28 | planning | Tests run against a container lab (NetBird server + client containers) locally and in GitHub Actions; real CGNAT relay speed and real DNS failover are user field tests in the pilot | These two cannot be reproduced in CI |
+| D-012 | 2026-12-28 | planning | Repository language is English; replies to the user are Turkish; runbrief is not used | User preference |
