@@ -45,8 +45,8 @@ product. Details: docs/PROJECT.md (never read end to end, see below).
 - go vet -tags lab ./... ; go test -tags lab ./...  (tests need the lab; only in the step that says so and at phase gates)
 - go vet -tags install ./... ; scripts/install-test.sh  (clean install of a rendered deployment, about 1 minute; log in /tmp/install-test.log)
 - scripts/failover-test.sh  (primary and standby on one machine, about 1 minute; log in /tmp/failover-test.log)
+- scripts/plan-test.sh ; scripts/same-lan-test.sh ; scripts/serve-test.sh  (need the lab; about 10 seconds each; logs in /tmp/<name>-test.log)
 - scripts/outage-test.sh stop|silent|always [minutes]  (measures an outage, not in CI)
-- scripts/plan-test.sh ; scripts/same-lan-test.sh  (need the lab; about 10 seconds each; logs in /tmp/<name>-test.log)
 - python3 scripts/progress.py  (progress summary; raw data for reports)
 
 ## Session routine

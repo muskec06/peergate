@@ -35,12 +35,14 @@ jobs:
       - run: go test -tags lab ./...
       - run: scripts/same-lan-test.sh
       - run: scripts/plan-test.sh
+      - run: scripts/serve-test.sh
       - name: lab logs
         if: failure()
         run: |
           tail -n 30 /tmp/lab.log
           tail -n 40 /tmp/same-lan-test.log
           tail -n 60 /tmp/plan-test.log
+          tail -n 40 /tmp/serve-test.log
           scripts/lab.sh logs
       - if: always()
         run: scripts/lab.sh down

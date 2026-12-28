@@ -1,0 +1,218 @@
+package api
+
+import (
+	"cmp"
+	"net/http"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/muskec06/peergate/internal/inventory"
+	"github.com/muskec06/peergate/internal/store"
+)
+
+// notConfigured is the problem of a server that has no access to NetBird.
+const notConfigured inventory.Problem = "not_configured"
+
+const (
+	defaultPage = 100
+	maxPage     = 1000
+	maxHistory  = 200
+)
+
+func (s *Server) current() (*inventory.Snapshot, inventory.Problem) {
+	if s.netbird == nil {
+		return nil, notConfigured
+	}
+	return s.netbird.Current()
+}
+
+// source tells how far the data of an answer can be trusted.
+type source struct {
+	// Synced is when NetBird was read; null if it never was.
+	Synced  *time.Time        `json:"synced"`
+	Problem inventory.Problem `json:"problem"` // of the newest try, empty if there is none
+}
+
+func newSource(snapshot *inventory.Snapshot, problem inventory.Problem) source {
+	if snapshot == nil {
+		return source{nil, problem}
+	}
+	return source{&snapshot.Time, problem}
+}
+
+func (s *Server) status(w http.ResponseWriter, _ *http.Request) {
+	snapshot, problem := s.current()
+	out := struct {
+		Source  source                  `json:"source"`
+		Devices map[string]int          `json:"devices"`
+		Sites   map[inventory.State]int `json:"sites"`
+	}{
+		newSource(snapshot, problem),
+		map[string]int{"total": 0, "connected": 0},
+		map[inventory.State]int{inventory.StateUp: 0, inventory.StateDegraded: 0, inventory.StateDown: 0, inventory.StateEmpty: 0},
+	}
+	if snapshot != nil {
+		out.Devices["total"] = len(snapshot.Devices)
+		for _, d := range snapshot.Devices {
+			if d.Connected {
+				out.Devices["connected"]++
+			}
+		}
+		for _, site := range snapshot.Sites {
+			out.Sites[site.State]++
+		}
+	}
+	s.reply(w, http.StatusOK, out)
+}
+
+type page[T any] struct {
+	Source source `json:"source"`
+	Total  int    `json:"total"` // that match the filter
+	Items  []T    `json:"items"`
+}
+
+// list answers with the items that match, sorted and cut to a page. It is false
+// for a value in the query that makes no sense.
+func list[T any](q url.Values, items []T, match func(T) bool, orders map[string]func(a, b T) int) (int, []T, bool) {
+	number := func(name string, preset, least, most int) (int, bool) {
+		if !q.Has(name) {
+			return preset, true
+		}
+		n, err := strconv.Atoi(q.Get(name))
+		return n, err == nil && n >= least && n <= most
+	}
+	offset, ok1 := number("offset", 0, 0, 1<<30)
+	limit, ok2 := number("limit", defaultPage, 1, maxPage)
+	key, descending := strings.CutPrefix(cmp.Or(q.Get("sort"), "name"), "-")
+	order, ok3 := orders[key]
+	if !ok1 || !ok2 || !ok3 {
+		return 0, nil, false
+	}
+	out := []T{}
+	for _, item := range items {
+		if match(item) {
+			out = append(out, item)
+		}
+	}
+	// Items come sorted by name; equal ones stay in this order.
+	slices.SortStableFunc(out, func(a, b T) int {
+		if descending {
+			a, b = b, a
+		}
+		return order(a, b)
+	})
+	total := len(out)
+	offset = min(offset, total)
+	return total, out[offset:min(offset+limit, total)], true
+}
+
+// contains looks for a text without regard to case, also in Turkish: there
+// "İzmir" and "izmir", "Iğdır" and "ığdır" belong together.
+func contains(text, part string) bool { return strings.Contains(fold(text), fold(part)) }
+
+func fold(s string) string {
+	return strings.NewReplacer("i̇", "i", "ı", "i").Replace(strings.ToLower(strings.ReplaceAll(s, "İ", "i")))
+}
+
+func boolOrder(a, b bool) int {
+	switch {
+	case a == b:
+		return 0
+	case b:
+		return -1
+	}
+	return 1
+}
+
+func (s *Server) devices(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	snapshot, problem := s.current()
+	var all []inventory.Device
+	if snapshot != nil {
+		all = snapshot.Devices
+	}
+	text, connected, site, role := q.Get("q"), q.Get("connected"), q.Get("site"), q.Get("role")
+	type device = inventory.Device
+	total, items, ok := list(q, all, func(d device) bool {
+		return (text == "" || contains(d.Name, text) || contains(d.Hostname, text) || strings.Contains(d.IP, text)) &&
+			(connected == "" || strconv.FormatBool(d.Connected) == connected) &&
+			(site == "" || slices.Contains(d.GatewayOf, site)) &&
+			(role == "" || slices.Contains(d.Roles, role))
+	}, map[string]func(a, b device) int{
+		"name":      func(a, b device) int { return cmp.Compare(fold(a.Name), fold(b.Name)) },
+		"connected": func(a, b device) int { return boolOrder(a.Connected, b.Connected) },
+		"last_seen": func(a, b device) int { return a.LastSeen.Compare(b.LastSeen) },
+		"version":   func(a, b device) int { return cmp.Compare(a.Version, b.Version) },
+		"os":        func(a, b device) int { return cmp.Compare(a.OS, b.OS) },
+	})
+	if !ok || connected != "" && connected != "true" && connected != "false" {
+		s.fail(w, http.StatusBadRequest, codeBadRequest, "unknown value in the query")
+		return
+	}
+	s.reply(w, http.StatusOK, page[device]{newSource(snapshot, problem), total, items})
+}
+
+func (s *Server) sites(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	snapshot, problem := s.current()
+	var all []inventory.Site
+	if snapshot != nil {
+		all = snapshot.Sites
+	}
+	text, state := q.Get("q"), inventory.State(q.Get("state"))
+	// The worst first.
+	severity := []inventory.State{inventory.StateDown, inventory.StateDegraded, inventory.StateEmpty, inventory.StateUp}
+	type site = inventory.Site
+	total, items, ok := list(q, all, func(x site) bool {
+		return (text == "" || contains(x.ID, text) || contains(x.Name, text)) && (state == "" || x.State == state)
+	}, map[string]func(a, b site) int{
+		"name": func(a, b site) int { return cmp.Compare(fold(a.Name), fold(b.Name)) },
+		"state": func(a, b site) int {
+			return cmp.Compare(slices.Index(severity, a.State), slices.Index(severity, b.State))
+		},
+	})
+	if !ok || state != "" && !slices.Contains(severity, state) {
+		s.fail(w, http.StatusBadRequest, codeBadRequest, "unknown value in the query")
+		return
+	}
+	s.reply(w, http.StatusOK, page[site]{newSource(snapshot, problem), total, items})
+}
+
+func (s *Server) device(w http.ResponseWriter, r *http.Request) {
+	snapshot, problem := s.current()
+	id := r.PathValue("id")
+	if snapshot != nil {
+		if i := slices.IndexFunc(snapshot.Devices, func(d inventory.Device) bool { return d.ID == id }); i >= 0 {
+			history, err := s.store.Connections(r.Context(), id, maxHistory)
+			if err != nil {
+				s.broken(w, r, err)
+				return
+			}
+			s.reply(w, http.StatusOK, struct {
+				Source  source                   `json:"source"`
+				Device  inventory.Device         `json:"device"`
+				History []store.ConnectionChange `json:"history"`
+			}{newSource(snapshot, problem), snapshot.Devices[i], history})
+			return
+		}
+	}
+	s.fail(w, http.StatusNotFound, codeNotFound, "there is no such device")
+}
+
+func (s *Server) site(w http.ResponseWriter, r *http.Request) {
+	snapshot, problem := s.current()
+	id := r.PathValue("id")
+	if snapshot != nil {
+		if i := slices.IndexFunc(snapshot.Sites, func(x inventory.Site) bool { return x.ID == id }); i >= 0 {
+			s.reply(w, http.StatusOK, struct {
+				Source source         `json:"source"`
+				Site   inventory.Site `json:"site"`
+			}{newSource(snapshot, problem), snapshot.Sites[i]})
+			return
+		}
+	}
+	s.fail(w, http.StatusNotFound, codeNotFound, "there is no such site")
+}
