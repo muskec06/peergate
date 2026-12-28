@@ -128,4 +128,4 @@ If context is running out or a problem cannot be solved, before stopping:
 - Messages to the user are Turkish.
 
 ## Current phase
-Phase 4 — API and read-only console.
+Phase 5 — Enrollment and gateways.
