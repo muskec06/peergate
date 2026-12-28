@@ -9,6 +9,13 @@
 
 ## Handover notes
 
+### phase-0/04-gate — done (6cc9744)
+- What exists: step files in docs/steps/phase-1, phase report in docs/reports, Phase 0 table and notes in docs/history/phase-0.md.
+- Next step will use: deploy/lab (compose, config.yaml, postgres-init.sql) as the model for the templates; `cli.Run` with the `init` entry in `planned`; NetBird version in scripts/lab.sh.
+- Run: `scripts/lab.sh up && go test -tags lab ./...`
+- Decision: none. Checked: ports, proxy routes and state files in the official quickstart, external reverse proxy and configuration files pages.
+- Open/problem: `NETBIRD_STORE_ENGINE_POSTGRES_DSN`, `NB_AUTH_SECRET` and `NB_STORE_ENCRYPTION_KEY` can keep secrets out of config.yaml; how to do that for the activity and IdP store DSNs is not checked yet.
+
 ### phase-0/03-netbird-client — done (949ef4f)
 - What exists: internal/netbird: client.go (`New`, `APIError`, `IsNotFound`, retry), audit.go (`Auditor`), types.go, api.go (peers, groups, setup keys, policies, routes, networks with resources and routers, audit events, account); fixtures in testdata; internal/lab/netbird_test.go.
 - Next step will use: nothing new; the gate runs all checks. Later phases: `netbird.New(Config{BaseURL, Token, Auditor})`, `Auditor.Begin(ctx, Change) (done func(Result), err error)`.
