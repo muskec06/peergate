@@ -10,12 +10,6 @@ import (
 	"github.com/muskec06/peergate/internal/version"
 )
 
-// planned lists subcommands that exist in the plan but are not built yet.
-var planned = map[string]string{
-	"plan":  "validate, diff and export the network plan",
-	"serve": "run the API and web console",
-}
-
 // commands lists the subcommands that work.
 var commands = map[string]struct {
 	help string
@@ -26,6 +20,7 @@ var commands = map[string]struct {
 	"failover": {"make this server the active one, with the data of a backup", runFailover},
 	"start":    {"start the deployment, unless the other server is active", runStart},
 	"stop":     {"stop NetBird here, so that the other server can take over", runStop},
+	"plan":     {"check the network plan, compare it with NetBird and apply it", runPlan},
 	"init":     {"render the deployment for a primary or standby server", runInit},
 	"restore":  {"rebuild a server from a backup, or prove that a backup is usable", runRestore},
 }
@@ -47,10 +42,6 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		if c, ok := commands[cmd]; ok {
 			return c.run(args[1:], stdout, stderr)
 		}
-		if _, ok := planned[cmd]; ok {
-			fmt.Fprintf(stderr, "peergate %s: not implemented yet\n", cmd)
-			return 2
-		}
 		fmt.Fprintf(stderr, "peergate: unknown command %q\n\n", cmd)
 		usage(stderr)
 		return 2
@@ -63,9 +54,6 @@ func usage(w io.Writer) {
 	fmt.Fprintln(w, "Commands:")
 	for _, name := range slices.Sorted(maps.Keys(commands)) {
 		fmt.Fprintf(w, "  %-9s %s\n", name, commands[name].help)
-	}
-	for _, name := range slices.Sorted(maps.Keys(planned)) {
-		fmt.Fprintf(w, "  %-9s %s (planned)\n", name, planned[name])
 	}
 	fmt.Fprintf(w, "  %-9s %s\n", "version", "print the version")
 	fmt.Fprintf(w, "  %-9s %s\n", "help", "show this help")
