@@ -62,7 +62,7 @@ type System struct {
 	FreeDisk     func(path string) (uint64, error)
 	ClockSynced  func() (bool, error)
 	HasIPv6      func() bool
-	Listening    func(network string) (map[int]bool, error)
+	Listening    func(network string) (map[int]string, error) // port to address
 	Docker       func(ctx context.Context, args ...string) (string, error)
 	Lookup       func(ctx context.Context, host string) ([]netip.Addr, error)
 	Addresses    func() ([]netip.Addr, error)
@@ -190,13 +190,14 @@ func (s System) ports(ctx context.Context, docker bool) []Result {
 	for _, p := range neededPorts {
 		r := Result{"port " + p.String(), Pass, "free"}
 		used, err := s.Listening(p.network)
+		addr, taken := used[p.number]
 		switch {
 		case err != nil:
 			r.Level, r.Detail = Warn, "unknown: "+err.Error()
-		case used[p.number] && strings.Contains(own, fmt.Sprintf(":%d->%s", p.number, p)):
+		case taken && strings.Contains(own, fmt.Sprintf(":%d->%s", p.number, p)):
 			r.Detail = "used by this deployment"
-		case used[p.number]:
-			r.Level, r.Detail = Fail, "used by another program"
+		case taken:
+			r.Level, r.Detail = Fail, "used by another program on "+addr+"; find it with: ss -lntup"
 		}
 		results = append(results, r)
 	}

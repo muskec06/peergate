@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -14,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -62,8 +64,8 @@ func parseMeminfo(r io.Reader) (uint64, error) {
 
 // listening reads the kernel's socket tables, so it neither opens a port nor
 // needs root.
-func listening(network string) (map[int]bool, error) {
-	ports := map[int]bool{}
+func listening(network string) (map[int]string, error) {
+	ports := map[int]string{}
 	for _, name := range []string{network, network + "6"} {
 		f, err := os.Open("/proc/net/" + name)
 		if errors.Is(err, fs.ErrNotExist) && name != network {
@@ -81,9 +83,9 @@ func listening(network string) (map[int]bool, error) {
 	return ports, nil
 }
 
-// parseSockets adds the local ports of a /proc/net socket table to ports, for
-// TCP only those in state LISTEN.
-func parseSockets(r io.Reader, tcp bool, ports map[int]bool) error {
+// parseSockets adds the local ports of a /proc/net socket table and the address
+// each is bound to, for TCP only those in state LISTEN.
+func parseSockets(r io.Reader, tcp bool, ports map[int]string) error {
 	sc := bufio.NewScanner(r)
 	sc.Scan() // header
 	for sc.Scan() {
@@ -94,14 +96,32 @@ func parseSockets(r io.Reader, tcp bool, ports map[int]bool) error {
 		if tcp && fields[3] != "0A" {
 			continue
 		}
-		_, hex, _ := strings.Cut(fields[1], ":")
-		n, err := strconv.ParseUint(hex, 16, 16)
-		if err != nil {
+		ip, port, _ := strings.Cut(fields[1], ":")
+		addr, addrErr := parseProcAddr(ip)
+		n, err := strconv.ParseUint(port, 16, 16)
+		if err != nil || addrErr != nil {
 			return fmt.Errorf("unexpected socket table line %q", sc.Text())
 		}
-		ports[int(n)] = true
+		ports[int(n)] = addr.String()
 	}
 	return sc.Err()
+}
+
+// parseProcAddr decodes an address from /proc/net: hex, in 32-bit words that
+// are little-endian on the supported platforms.
+func parseProcAddr(s string) (netip.Addr, error) {
+	raw, err := hex.DecodeString(s)
+	if err != nil {
+		return netip.Addr{}, err
+	}
+	for i := 0; i+4 <= len(raw); i += 4 {
+		slices.Reverse(raw[i : i+4])
+	}
+	addr, ok := netip.AddrFromSlice(raw)
+	if !ok {
+		return addr, fmt.Errorf("unexpected address %q", s)
+	}
+	return addr.Unmap(), nil
 }
 
 func docker(ctx context.Context, args ...string) (string, error) {

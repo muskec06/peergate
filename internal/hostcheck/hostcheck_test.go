@@ -9,6 +9,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/pem"
 	"errors"
+	"maps"
 	"math/big"
 	"net/netip"
 	"os"
@@ -33,7 +34,7 @@ func goodHost() System {
 		FreeDisk:     func(string) (uint64, error) { return 40 << 30, nil },
 		ClockSynced:  func() (bool, error) { return true, nil },
 		HasIPv6:      func() bool { return true },
-		Listening:    func(string) (map[int]bool, error) { return map[int]bool{22: true}, nil },
+		Listening:    func(string) (map[int]string, error) { return map[int]string{22: "0.0.0.0"}, nil },
 		Docker:       fakeDocker("29.1.0", "5.0.1", ""),
 		Lookup:       func(context.Context, string) ([]netip.Addr, error) { return addrs("203.0.113.7"), nil },
 		Addresses:    func() ([]netip.Addr, error) { return addrs("127.0.0.1", "203.0.113.7"), nil },
@@ -80,7 +81,12 @@ func TestGoodHost(t *testing.T) {
 
 func TestHostProblems(t *testing.T) {
 	broken := errors.New("broken")
-	busy := func(network string) (map[int]bool, error) { return map[int]bool{443: network == "tcp"}, nil }
+	busy := func(network string) (map[int]string, error) {
+		if network == "tcp" {
+			return map[int]string{443: "127.0.0.1"}, nil
+		}
+		return nil, nil
+	}
 	cases := map[string]struct {
 		change func(*System)
 		name   string
@@ -277,13 +283,16 @@ func TestParsers(t *testing.T) {
 	const table = `  sl  local_address rem_address   st tx_queue
    0: 00000000:0050 00000000:0000 0A 00000000:00000000
    1: 0100007F:01BB 0100007F:9C40 01 00000000:00000000
+   2: 0100007F:1F90 00000000:0000 0A 00000000:00000000
+   3: B80D0120000000000000000001000000:0051 00000000000000000000000000000000:0000 0A 00000000:00000000
    2: 00000000000000000000000000000000:0D96 00000000000000000000000000000000:0000 07 00000000:00000000
 `
-	tcp, udp := map[int]bool{}, map[int]bool{}
+	tcp, udp := map[int]string{}, map[int]string{}
 	if err := errors.Join(parseSockets(strings.NewReader(table), true, tcp), parseSockets(strings.NewReader(table), false, udp)); err != nil {
 		t.Fatal(err)
 	}
-	if !tcp[80] || tcp[443] || !udp[3478] {
+	wantTCP := map[int]string{80: "0.0.0.0", 8080: "127.0.0.1", 81: "2001:db8::1"}
+	if !maps.Equal(tcp, wantTCP) || udp[3478] != "::" {
 		t.Errorf("tcp %v, udp %v", tcp, udp)
 	}
 }
