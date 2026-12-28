@@ -10,14 +10,22 @@ team needs to run it reliably.
 
 | Module | What it does |
 | --- | --- |
-| Deploy kit | Primary + standby server, PostgreSQL, TLS, hardening |
-| Backup and failover | Scheduled backup, restore, failover script and drill |
-| Network plan | Sites, networks and IP blocks in one file; overlap checks; Terraform export |
+| Deploy kit | Primary + standby server, PostgreSQL, TLS, systemd services |
+| Backup and failover | Encrypted backups, copies on the standby, restore, failover by one command |
+| Network plan | Sites, networks and IP blocks in one file; overlap checks; diff, then apply |
 | Enrollment | Setup keys, gateway bootstrap |
-| Console | Devices, sites, connection type, health, backup state, plan diff (TR/EN) |
-| Monitoring | Outage, backup failure and relay-fallback alerts |
+| Console | Devices, sites, connection type, health, backup state, device keys (TR/EN) |
+| Monitoring | Outages, backups, standby, certificates, disks: alerts by e-mail and webhook |
 
-Status: early development. See [docs/STATUS.md](docs/STATUS.md).
+Everything above works in the local lab and in CI. It has not run on real servers
+yet; that is the pilot. See [docs/STATUS.md](docs/STATUS.md).
+
+## Documents
+
+- [From an empty server to a reached device](docs/guide.md): begin here
+- [Failover](docs/deploy/failover.md), [backup and restore](docs/deploy/backup.md), [if something is stolen](docs/security.md)
+- [Sites, gateways and devices](docs/deploy/enroll.md), [the network plan](docs/plan.md)
+- [The console](docs/console.md), [alerts](docs/alerts.md), [services](docs/deploy/systemd.md)
 
 ## License
 

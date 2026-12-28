@@ -42,6 +42,12 @@ bootstrap() {
   reply=$(api POST "$1/api/setup" "$body") || die "first admin setup failed"
   API_TOKEN=$(jq -r '.personal_access_token // empty' <<<"$reply")
   [ -n "$API_TOKEN" ] || die "setup returned no API token"
+  new_setup_key "$1"
+}
+
+# new_setup_key BASE_URL: needs API_TOKEN, sets SETUP_KEY.
+new_setup_key() {
+  local body reply
   body='{"name":"lab","type":"reusable","expires_in":2592000,"auto_groups":[],"usage_limit":0,"ephemeral":false}'
   reply=$(api POST "$1/api/setup-keys" "$body") || die "setup key creation failed"
   SETUP_KEY=$(jq -r '.key // empty' <<<"$reply")

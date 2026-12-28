@@ -91,7 +91,7 @@ trap cleanup EXIT
 mkdir -p "$work"
 
 step "render the primary and check the host"
-go build -o "$work/peergate" ./cmd/peergate
+CGO_ENABLED=0 go build -o "$work/peergate" ./cmd/peergate
 CGO_ENABLED=0 go test -c -tags install -o "$work/api.test" ./internal/lab
 "$work/peergate" init --role primary --domain "$domain" --tls files --out "$work/primary" >>"$log" || die "init failed"
 make_ca
@@ -101,7 +101,14 @@ check_host
 step "start it and create the first admin"
 NB_SETUP_PAT_ENABLED=true server up -d >>"$log" 2>&1 || die "the server did not start"
 wait_for 90 netbird-server "the API over HTTPS" api GET "$url/api/instance"
-bootstrap "$url"
+setup() { # as on the server itself, where the domain leads to
+  docker run --rm -i --network host --add-host "$domain:$bind_ip" -v "$work:/work" -e SSL_CERT_FILE=/work/ca.pem \
+    --entrypoint /work/peergate postgres:17.12-alpine setup --url "$url" --db /work/setup.db \
+    --email admin@lab.example --name "Lab Admin" "$@" 2>>"$log"
+}
+API_TOKEN=$(openssl rand -hex 24 | setup --token) || die "peergate setup"
+! openssl rand -hex 24 | setup || die "a second first administrator was created"
+new_setup_key "$url"
 server up -d >>"$log" 2>&1 || die "the server did not restart"
 [ "$(server exec -T netbird-server printenv NB_SETUP_PAT_ENABLED)" = false ] || die "token creation at setup is still on"
 wait_for 90 netbird-server "the API after setup" api GET "$url/api/groups"

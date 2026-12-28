@@ -20,6 +20,7 @@ var commands = map[string]struct {
 	"failover": {"make this server the active one, with the data of a backup", runFailover},
 	"serve":    {"run the API of the console", runServe},
 	"user":     {"manage the users of the console", runUser},
+	"setup":    {"create the first administrator of a new server", runSetup},
 	"start":    {"start the deployment, unless the other server is active", runStart},
 	"stop":     {"stop NetBird here, so that the other server can take over", runStop},
 	"plan":     {"check the network plan, compare it with NetBird and apply it", runPlan},

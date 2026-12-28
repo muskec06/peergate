@@ -185,7 +185,9 @@ func (c *Client) attempt(ctx context.Context, method, path string, body []byte, 
 	if err != nil {
 		return 0, false, fmt.Errorf("netbird: %s %s: %w", method, path, err)
 	}
-	req.Header.Set("Authorization", "Token "+c.token)
+	if c.token != "" {
+		req.Header.Set("Authorization", "Token "+c.token)
+	}
 	req.Header.Set("Accept", "application/json")
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")

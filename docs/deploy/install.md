@@ -1,5 +1,6 @@
 # Installing a server
 
+The short form. For the first time follow [../guide.md](../guide.md).
 Certificates and the host checklist: [hardening.md](hardening.md). Installing on
 a real server happens only in the pilot phase.
 
@@ -10,12 +11,10 @@ a real server happens only in the pilot phase.
 3. `peergate check host --dir /opt/peergate` must show no `fail`.
 4. Allow 443/tcp in the provider firewall only from your own address for now.
    Until the first admin exists, anyone who reaches the server can create it.
-5. First start: `NB_SETUP_PAT_ENABLED=true peergate start --dir /opt/peergate`
-6. Create the first admin with `POST /api/setup` and `"create_pat": true`; the
-   answer holds the API token for peergate. `bootstrap` in scripts/lib.sh shows
-   the request. A command for this step does not exist yet.
-7. `peergate start --dir /opt/peergate` once more, without the variable: this
-   turns token creation at setup off again (D-019).
+5. `peergate start --dir /opt/peergate`
+6. Create the first administrator; it asks for the password:
+   `peergate setup --url https://<name> --email <address> --name "<your name>"`
+7. Log in at `https://<name>`.
 8. Install the timers below.
 9. Open the firewall for the ports in hardening.md.
 

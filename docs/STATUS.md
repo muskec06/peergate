@@ -4,7 +4,7 @@ Each session does the first "pending" or "partial" step in the table below.
 Rules: CLAUDE.md -> "Session routine". When a phase ends, its gate step puts
 the next phase's table here.
 
-**Next step:** phase-7/02-documentation
+**Next step:** phase-7/02a-guide
 **Report counter:** 1/4 completed steps (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-28-phase-6-phase-end.md
 **Completed phases:** 0, 1, 2, 3, 4, 5, 6
@@ -20,7 +20,7 @@ the next phase's table here.
 | 4 | API and read-only console | 7 | done |
 | 5 | Enrollment and gateways | 4 | done |
 | 6 | Monitoring and actions | 5 | done |
-| 7 | Release | 5 | active |
+| 7 | Release | 6 | active |
 | 8 | Pilot (real infrastructure) | 6 | pending |
 
 ## Phase 7 — Release
@@ -28,7 +28,8 @@ the next phase's table here.
 | Step | Status | Commit |
 | --- | --- | --- |
 | [01-hardening](steps/phase-7/01-hardening.md) | done | e878aa4 |
-| [02-documentation](steps/phase-7/02-documentation.md) | pending | |
+| [02a-guide](steps/phase-7/02a-guide.md) | pending | |
+| [02b-emergencies](steps/phase-7/02b-emergencies.md) | pending | |
 | [03-packaging](steps/phase-7/03-packaging.md) | pending | |
 | [04-load-test](steps/phase-7/04-load-test.md) | pending | |
 | [05-gate](steps/phase-7/05-gate.md) | pending | |
