@@ -1,6 +1,23 @@
-# Phase 7
+# Phase 7 — Release (finished 2026-12-28)
+
+| Step | Status | Commit |
+| --- | --- | --- |
+| [01-hardening](../steps/phase-7/01-hardening.md) | done | e878aa4 |
+| [02a-guide](../steps/phase-7/02a-guide.md) | done | 86d6bd3 |
+| [02b-emergencies](../steps/phase-7/02b-emergencies.md) | done | 52105e5 |
+| [03a-packages](../steps/phase-7/03a-packages.md) | done | e27a658 |
+| [03b-upgrades](../steps/phase-7/03b-upgrades.md) | done | 1607d5d |
+| [04-load-test](../steps/phase-7/04-load-test.md) | done | f4beb75 |
+| [05-gate](../steps/phase-7/05-gate.md) | done | 1a9382d |
 
 ## Handover notes
+
+### phase-7/02b-emergencies — done (52105e5)
+- What exists: docs/guide.md followed on five bare Debian containers (server with Docker inside, computer, gateway, notebook, device): parts 2 to 6 work, the device answers 2 s after the notebook joined, also without the policy "Default"; the server came back by its timer 82 s after a reboot. docs/emergencies.md, docs/tr/, docs/pilot.md; `ownDB` (internal/cli/db.go).
+- Next step will use: `scripts/release.sh` archives, as unpacked in this trial.
+- Run: `go test ./internal/cli -run Docs`
+- Decision: D-045.
+- Open/problem: not tried: Let's Encrypt and Cloudflare (a certificate of our own instead), the dashboard (no IPv6 in this kernel; its steps went over the API), downloads from GitHub, alerts by e-mail. All belong to the pilot.
 
 ### phase-7/03a-packages — done (e27a658)
 - What exists: scripts/release.sh (archives for 5 platforms in dist/<version>, LICENSES.txt, SHA256SUMS; two runs on one commit give the same sums), run by CI in job `web`.

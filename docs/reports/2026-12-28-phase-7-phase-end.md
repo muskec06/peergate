@@ -10,7 +10,7 @@ a tested way back, and known limits. One processor carries 1000 devices, but onl
 | --- | --- | --- |
 | 03b-upgrades | 1607d5d | `peergate upgrade`, docs/deploy/upgrade.md, a test from NetBird 0.85.2 to 0.86.0 and back |
 | 04-load-test | f4beb75 | Up to 1000 devices, 500 of them real clients; docs/deploy/sizing.md |
-| 05-gate | – | All tests, open points sorted, six steps for the pilot |
+| 05-gate | 1a9382d | All tests, open points sorted, six steps for the pilot |
 
 ## Measurements
 | Metric | Value | Previous | Target |

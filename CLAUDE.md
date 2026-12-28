@@ -131,4 +131,4 @@ If context is running out or a problem cannot be solved, before stopping:
 - Messages to the user are Turkish.
 
 ## Current phase
-Phase 7 — Release.
+Phase 8 — Pilot (real infrastructure).

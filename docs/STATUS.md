@@ -4,10 +4,10 @@ Each session does the first "pending" or "partial" step in the table below.
 Rules: CLAUDE.md -> "Session routine". When a phase ends, its gate step puts
 the next phase's table here.
 
-**Next step:** phase-7/05-gate
-**Report counter:** 2/4 completed steps (interim report at 4; phase report at phase end)
-**Last report:** docs/reports/2026-12-28-phase-7-interim.md
-**Completed phases:** 0, 1, 2, 3, 4, 5, 6
+**Next step:** phase-8/01-primary
+**Report counter:** 0/4 completed steps (interim report at 4; phase report at phase end)
+**Last report:** docs/reports/2026-12-28-phase-7-phase-end.md
+**Completed phases:** 0, 1, 2, 3, 4, 5, 6, 7
 
 ## Phases
 
@@ -20,24 +20,30 @@ the next phase's table here.
 | 4 | API and read-only console | 7 | done |
 | 5 | Enrollment and gateways | 4 | done |
 | 6 | Monitoring and actions | 5 | done |
-| 7 | Release | 7 | active |
-| 8 | Pilot (real infrastructure) | 6 | pending |
+| 7 | Release | 7 | done |
+| 8 | Pilot (real infrastructure) | 6 | active |
 
-## Phase 7 — Release
+## Phase 8 — Pilot (real infrastructure)
 
 | Step | Status | Commit |
 | --- | --- | --- |
-| [01-hardening](steps/phase-7/01-hardening.md) | done | e878aa4 |
-| [02a-guide](steps/phase-7/02a-guide.md) | done | 86d6bd3 |
-| [02b-emergencies](steps/phase-7/02b-emergencies.md) | done | 52105e5 |
-| [03a-packages](steps/phase-7/03a-packages.md) | done | e27a658 |
-| [03b-upgrades](steps/phase-7/03b-upgrades.md) | done | 1607d5d |
-| [04-load-test](steps/phase-7/04-load-test.md) | done | f4beb75 |
-| [05-gate](steps/phase-7/05-gate.md) | pending | |
+| [01-primary](steps/phase-8/01-primary.md) | pending | |
+| [02-standby](steps/phase-8/02-standby.md) | pending | |
+| [03-first-site](steps/phase-8/03-first-site.md) | pending | |
+| [04-failover-drill](steps/phase-8/04-failover-drill.md) | pending | |
+| [05-mobile-relay](steps/phase-8/05-mobile-relay.md) | pending | |
+| [06-rollout](steps/phase-8/06-rollout.md) | pending | |
 
 ## Handover notes (last 3)
 
 Older notes: docs/history/phase-0.md, docs/history/phase-1.md, docs/history/phase-2.md, docs/history/phase-3.md, docs/history/phase-4.md, docs/history/phase-5.md, docs/history/phase-6.md, docs/history/phase-7.md
+
+### phase-7/05-gate — done (1a9382d)
+- What exists: docs/steps/phase-8/ (six steps; each names what the owner approves, provides, and the way back), the phase-end report.
+- All tests passed on this machine except the install test, whose addresses were taken by networks left from other tests; it runs in Actions.
+- Next step will use: docs/pilot.md and docs/guide.md. **8/01 touches a real server: begin only with the owner's approval in that session.**
+- Decision: stay on NetBird 0.86.0; 0.86.1 only changes the build of a client package.
+- Open/problem: `remove` of the gateway script has still never run (first point of 8/03, needs the owner's go-ahead); the repository is public.
 
 ### phase-7/04-load-test — done (f4beb75)
 - What exists: scripts/load-test.sh (deploy/load-test/, internal/api/load_test.go with tag `load`, web/e2e/load-time.mjs), docs/deploy/sizing.md; `write_tofu` moved to scripts/lib.sh.
@@ -55,13 +61,6 @@ Older notes: docs/history/phase-0.md, docs/history/phase-1.md, docs/history/phas
 - Decision: D-046.
 - Fixed on the way: serve-test failed at times on CI, because the browser asked while the test restarts peergate (web/e2e/watch-site.mjs).
 - Open/problem: NetBird 0.86.1 appeared on 2026-12-28, not taken yet (05-gate decides). Tested only on an empty server: going back with `--replace` on the same one is covered by install-test without a version change.
-
-### phase-7/02b-emergencies — done (52105e5)
-- What exists: docs/guide.md followed on five bare Debian containers (server with Docker inside, computer, gateway, notebook, device): parts 2 to 6 work, the device answers 2 s after the notebook joined, also without the policy "Default"; the server came back by its timer 82 s after a reboot. docs/emergencies.md, docs/tr/, docs/pilot.md; `ownDB` (internal/cli/db.go).
-- Next step will use: `scripts/release.sh` archives, as unpacked in this trial.
-- Run: `go test ./internal/cli -run Docs`
-- Decision: D-045.
-- Open/problem: not tried: Let's Encrypt and Cloudflare (a certificate of our own instead), the dashboard (no IPv6 in this kernel; its steps went over the API), downloads from GitHub, alerts by e-mail. All belong to the pilot.
 
 ## Tried and rejected
 - (nothing yet)
