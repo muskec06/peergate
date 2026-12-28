@@ -9,6 +9,19 @@
 
 ## Handover notes
 
+### phase-5/04-gate — done (65dacaa)
+- What exists: step files in docs/steps/phase-6, phase report, Phase 5 table and notes in docs/history/phase-5.md; review of the key handling: the script now cleans up after Ctrl-C too.
+- Next step will use: `readiness.Report.Problems`, `Device.Missing`, `inventory.Source.Problem`; relay metrics on port 9090 of the NetBird server.
+- Run: `scripts/enroll-test.sh`
+- Decision: none.
+
+### phase-5/03-enrollment-test — done (c7c328e)
+- What exists: scripts/enroll-test.sh, deploy/enroll-test (bare Debian 12 and Alpine 3.22), profile `enroll` in deploy/lab, docs/deploy/enroll.md.
+- Next step will use: nothing new.
+- Run: `scripts/enroll-test.sh` (after plan-test.sh and serve-test.sh)
+- Decision: none.
+- Open/problem: the lab has no kernel WireGuard; NetBird documents no steps for iPhone; a replaced gateway has to be deleted by hand.
+
 ### phase-5/02-gateway-script — done (c7c328e)
 - What exists: internal/enroll/gateway.sh.tmpl (check, install, status, remove), `enroll.GatewayScript`, `peergate gateway script <dir> <site>`, `deploy.NetBirdVersion`.
 - Next step will use: the script reads the key from stdin; `NETBIRD_TARBALL` replaces the download.
