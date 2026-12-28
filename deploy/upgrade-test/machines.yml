@@ -33,3 +33,7 @@ services:
   client-b:
     <<: *client
     hostname: upgrade-client-b
+
+networks:
+  default:
+    ipam: {config: [{subnet: "${TEST_SUBNET}"}]}

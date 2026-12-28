@@ -21,6 +21,10 @@ mkdir -p data/upgrade-test
 work=$(mktemp -d "$PWD/data/upgrade-test/XXXXXX")
 project=peergate-upgrade-$(basename "$work" | tr '[:upper:]' '[:lower:]')
 
+# One of its own for each run: what is left of earlier runs must not use up the
+# addresses that Docker gives out, or take those of a real deployment.
+export TEST_SUBNET=10.225.$((RANDOM % 256)).0/24
+
 dc() {
   TEST_WORK=$work TEST_DOMAIN=$domain OLD_VERSION=$old_version NEW_VERSION=$NETBIRD_VERSION SETUP_KEY=${SETUP_KEY:-} \
     docker compose -p "$project" -f deploy/upgrade-test/machines.yml --profile clients "$@"

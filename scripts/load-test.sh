@@ -20,6 +20,9 @@ log=/tmp/load-test.log
 mkdir -p data/load-test
 work=$(mktemp -d "$PWD/data/load-test/XXXXXX")
 project=peergate-load-$(basename "$work" | tr '[:upper:]' '[:lower:]')
+# One of its own for each run: what is left of earlier runs must not use up the
+# addresses that Docker gives out, or take those of a real deployment.
+export TEST_SUBNET=10.224.$((RANDOM % 256)).0/24
 export POSTGRES_VERSION NETBIRD_VERSION LOAD_WORK=$work SERVER_CPUS=${SERVER_CPUS:-0}
 export CLIENT_CPUS=${CLIENT_CPUS:-1-$(($(nproc) - 1))}
 [ -n "${CHROMIUM:-}" ] || [ ! -x /opt/pw-browsers/chromium ] || export CHROMIUM=/opt/pw-browsers/chromium
