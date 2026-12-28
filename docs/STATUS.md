@@ -4,8 +4,8 @@ Each session does the first "pending" or "partial" step in the table below.
 Rules: CLAUDE.md -> "Session routine". When a phase ends, its gate step puts
 the next phase's table here.
 
-**Next step:** phase-1/02-tls-hardening
-**Report counter:** 1/4 completed steps (interim report at 4; phase report at phase end)
+**Next step:** phase-1/03-install-test
+**Report counter:** 2/4 completed steps (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-28-phase-0-phase-end.md
 **Completed phases:** 0
 
@@ -28,13 +28,20 @@ the next phase's table here.
 | Step | Status | Commit |
 | --- | --- | --- |
 | [01-init](steps/phase-1/01-init.md) | done | 02a5b4c |
-| [02-tls-hardening](steps/phase-1/02-tls-hardening.md) | pending | |
+| [02-tls-hardening](steps/phase-1/02-tls-hardening.md) | done | fab95a8 |
 | [03-install-test](steps/phase-1/03-install-test.md) | pending | |
 | [04-gate](steps/phase-1/04-gate.md) | pending | |
 
 ## Handover notes (last 3)
 
 Phase 0 notes: docs/history/phase-0.md
+
+### phase-1/02-tls-hardening — done (fab95a8)
+- What exists: `init --tls acme|files --acme-email`, rendered peergate.json (role, domain, TLS mode) with `deploy.Load(dir)`; internal/hostcheck (`Run(ctx, Host(), dir)`), internal/cli/check.go; docs/deploy/hardening.md; CI runs `check host`.
+- Next step will use: `init --tls files` with the certificate in certs/fullchain.pem and certs/privkey.pem, then `check host --dir <dir>`.
+- Run: `go run ./cmd/peergate check host`
+- Decision: D-018. Checked: Traefik 3.7.23 ACME options, lego Cloudflare provider (`CF_DNS_API_TOKEN`).
+- Open/problem: ACME was started against an unreachable CA only; a real certificate is first requested in the pilot. In the cloud session `check host` exits 1, because its kernel has no IPv6.
 
 ### phase-1/01-init — done (02a5b4c)
 - What exists: internal/deploy (deploy.go `Init(Options)`, secrets.go, templates/, versions.env as the only place for image versions, golden files in testdata), internal/cli/init.go; `commands` map in internal/cli/cli.go for real subcommands.
