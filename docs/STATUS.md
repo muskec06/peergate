@@ -4,10 +4,10 @@ Each session does the first "pending" or "partial" step in the table below.
 Rules: CLAUDE.md -> "Session routine". When a phase ends, its gate step puts
 the next phase's table here.
 
-**Next step:** phase-5/04-gate
-**Report counter:** 3/4 completed steps (interim report at 4; phase report at phase end)
-**Last report:** docs/reports/2026-12-28-phase-4-phase-end.md
-**Completed phases:** 0, 1, 2, 3, 4
+**Next step:** phase-6/01-health-checks
+**Report counter:** 0/4 completed steps (interim report at 4; phase report at phase end)
+**Last report:** docs/reports/2026-12-28-phase-5-phase-end.md
+**Completed phases:** 0, 1, 2, 3, 4, 5
 
 ## Phases
 
@@ -18,23 +18,29 @@ the next phase's table here.
 | 2 | Backup and failover | 6 | done |
 | 3 | Network plan | 6 | done |
 | 4 | API and read-only console | 7 | done |
-| 5 | Enrollment and gateways | 4 | active |
-| 6 | Monitoring and actions | 4 | pending |
+| 5 | Enrollment and gateways | 4 | done |
+| 6 | Monitoring and actions | 4 | active |
 | 7 | Release | 5 | pending |
 | 8 | Pilot (real infrastructure) | 6 | pending |
 
-## Phase 5 — Enrollment and gateways
+## Phase 6 — Monitoring and actions
 
 | Step | Status | Commit |
 | --- | --- | --- |
-| [01-setup-keys](steps/phase-5/01-setup-keys.md) | done | d87cb7e |
-| [02-gateway-script](steps/phase-5/02-gateway-script.md) | done | c7c328e |
-| [03-enrollment-test](steps/phase-5/03-enrollment-test.md) | done | c7c328e |
-| [04-gate](steps/phase-5/04-gate.md) | pending | |
+| [01-health-checks](steps/phase-6/01-health-checks.md) | pending | |
+| [02-alerts](steps/phase-6/02-alerts.md) | pending | |
+| [03-console-actions](steps/phase-6/03-console-actions.md) | pending | |
+| [04-gate](steps/phase-6/04-gate.md) | pending | |
 
 ## Handover notes (last 3)
 
-Older notes: docs/history/phase-0.md, docs/history/phase-1.md, docs/history/phase-2.md, docs/history/phase-3.md, docs/history/phase-4.md
+Older notes: docs/history/phase-0.md, docs/history/phase-1.md, docs/history/phase-2.md, docs/history/phase-3.md, docs/history/phase-4.md, docs/history/phase-5.md
+
+### phase-5/04-gate — done (65dacaa)
+- What exists: step files in docs/steps/phase-6, phase report, Phase 5 table and notes in docs/history/phase-5.md; review of the key handling: the script now cleans up after Ctrl-C too.
+- Next step will use: `readiness.Report.Problems`, `Device.Missing`, `inventory.Source.Problem`; relay metrics on port 9090 of the NetBird server.
+- Run: `scripts/enroll-test.sh`
+- Decision: none.
 
 ### phase-5/03-enrollment-test — done (c7c328e)
 - What exists: scripts/enroll-test.sh, deploy/enroll-test (bare Debian 12 and Alpine 3.22), profile `enroll` in deploy/lab, docs/deploy/enroll.md.
@@ -49,13 +55,6 @@ Older notes: docs/history/phase-0.md, docs/history/phase-1.md, docs/history/phas
 - Run: `scripts/enroll-test.sh`
 - Decision: D-036.
 - Open/problem: `remove` has never run, neither here nor in CI; test it before the pilot. The checksums in gateway.go belong to NetBird 0.86.0 and change with versions.env.
-
-### phase-5/01-setup-keys — done (d87cb7e)
-- What exists: internal/enroll/keys.go (`NewKey`, `Keys`, `Revoke`), `peergate key gateway|role|list|revoke`.
-- Next step will use: `peergate key gateway <site>` writes only the key to stdout.
-- Run: `go test ./internal/enroll`
-- Decision: D-035.
-- Open/problem: used and revoked keys are refused in the lab; an expired one is not tested, because NetBird makes no key for less than a day.
 
 ## Tried and rejected
 - (nothing yet)
