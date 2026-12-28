@@ -40,6 +40,7 @@ type call struct {
 
 func (s *Server) do(c call) *http.Response {
 	r := httptest.NewRequest(c.method, c.path, strings.NewReader(c.body))
+	r.Host = "localhost:8480"
 	if c.body != "" {
 		r.Header.Set("Content-Type", "application/json")
 	}
@@ -156,7 +157,7 @@ func TestLoginsAreAudited(t *testing.T) {
 	resp = s.do(call{method: "GET", path: fmt.Sprintf("/api/v1/audit?before=%d", page.Next), cookie: operator})
 	data, _ := io.ReadAll(resp.Body)
 	page.Entries, page.Next = nil, 0
-	if err := json.Unmarshal(data, &page); err != nil || len(page.Entries) != 1 || page.Next != 0 || page.Entries[0]["event"] != "failed" || len(page.Entries[0]["actor"].(string)) > 70 {
+	if err := json.Unmarshal(data, &page); err != nil || len(page.Entries) != 1 || page.Next != 0 || page.Entries[0]["event"] != "failed" || page.Entries[0]["actor"] != "unknown user" {
 		t.Errorf("second page %s, %v", data, err)
 	}
 	if strings.Contains(string(data), "secret-typed-here") {
@@ -172,7 +173,7 @@ func TestTooManyLogins(t *testing.T) {
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	status := map[int]int{}
-	for range 3 * failsPerName {
+	for range 3 * failsPerPair {
 		wg.Go(func() {
 			code := s.do(call{method: "POST", path: "/api/v1/login", body: credentials("viewer", "x")}).StatusCode
 			mu.Lock()
@@ -181,7 +182,7 @@ func TestTooManyLogins(t *testing.T) {
 		})
 	}
 	wg.Wait()
-	if status[401] != failsPerName || status[429] != 2*failsPerName {
+	if status[401] != failsPerPair || status[429] != 2*failsPerPair {
 		t.Errorf("answers %v", status)
 	}
 	good := call{method: "POST", path: "/api/v1/login", body: credentials("viewer", password)}
@@ -207,7 +208,7 @@ func TestLimiter(t *testing.T) {
 	if l.try("other", "a") == 0 || l.try("other", "b") > 0 {
 		t.Error("an address must be limited over all names, and only that address")
 	}
-	for range 3 * failsPerName {
+	for range 3 * failsPerPair {
 		if l.try("good", "c") > 0 {
 			t.Fatal("successful logins count as failures")
 		}
@@ -222,21 +223,46 @@ func TestLimiter(t *testing.T) {
 	}
 }
 
+func TestAFloodDoesNotLiftABlock(t *testing.T) {
+	l := newLimiter()
+	now := time.Now()
+	l.now = func() time.Time { return now }
+	for range failsPerPair {
+		l.try("ayse", "a")
+	}
+	for i := range 2 * maxLimiterKeys {
+		now = now.Add(time.Millisecond)
+		l.try(fmt.Sprint("flood", i), fmt.Sprint("address", i))
+	}
+	if l.try("ayse", "a") == 0 {
+		t.Error("the block is gone")
+	}
+	if l.try("ayse", "b") > 0 {
+		t.Error("the user is locked out everywhere")
+	}
+}
+
 func TestClientAddress(t *testing.T) {
-	for _, tc := range [][3]string{
-		{"198.51.100.7:1234", "203.0.113.9", "198.51.100.7"}, // the client may write what it wants
-		{"127.0.0.1:1234", "203.0.113.9, 198.51.100.8", "198.51.100.8"},
-		{"127.0.0.1:1234", "", "127.0.0.1"},
-		{"127.0.0.1:1234", "nonsense", "127.0.0.1"},
-		{"[::1]:1234", "2001:db8::1", "2001:db8::1"},
+	r := httptest.NewRequest("GET", "/", nil)
+	r.RemoteAddr = "127.0.0.1:1234"
+	r.Header.Set("X-Forwarded-For", "203.0.113.9") // anybody can write it
+	if got := clientAddress(r); got != "127.0.0.1" {
+		t.Error(got)
+	}
+}
+
+func TestOnlyLocalNames(t *testing.T) {
+	s := newServer(t)
+	for host, want := range map[string]int{
+		"localhost:8480": 200, "LOCALHOST": 200, "127.0.0.1:9000": 200, "[::1]:8480": 200, "[::1]": 200,
+		"evil.example:8480": 421, "localhost.evil.example": 421, "192.0.2.1": 421, "": 421,
 	} {
-		r := httptest.NewRequest("GET", "/", nil)
-		r.RemoteAddr = tc[0]
-		if tc[1] != "" {
-			r.Header.Set("X-Forwarded-For", tc[1])
-		}
-		if got := clientAddress(r); got != tc[2] {
-			t.Errorf("%v: %s", tc, got)
+		r := httptest.NewRequest("GET", "/healthz", nil)
+		r.Host = host
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Errorf("%q: %d", host, w.Code)
 		}
 	}
 }

@@ -2,6 +2,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -30,12 +31,17 @@ const (
 	codeNoSession  = "not_logged_in"
 	codeForbidden  = "forbidden"
 	codeCrossSite  = "cross_site"
+	codeWrongHost  = "wrong_host"
 	codeNotFound   = "not_found"
 	codeInternal   = "internal"
 )
 
 // The prefix makes browsers insist on Secure, Path=/ and no Domain.
 const cookieName = "__Host-peergate"
+
+// pollHeader marks requests that the console makes by itself. They do not keep a
+// session alive, or an open tab would.
+const pollHeader = "Peergate-Poll"
 
 const maxBody = 1 << 20
 
@@ -74,7 +80,7 @@ func New(s *store.Store, netbird *inventory.Syncer, ready *readiness.Watcher, lo
 	crossSite.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		srv.fail(w, http.StatusForbidden, codeCrossSite, "requests from other sites are not allowed")
 	}))
-	srv.handler = headers(crossSite.Handler(mux))
+	srv.handler = headers(srv.onlyLocal(crossSite.Handler(mux)))
 	return srv
 }
 
@@ -132,7 +138,7 @@ func (s *Server) as(role store.Role, next http.HandlerFunc) http.HandlerFunc {
 			s.fail(w, http.StatusUnauthorized, codeNoSession, "log in first")
 			return
 		}
-		u, err := s.store.SessionUser(r.Context(), cookie.Value)
+		u, err := s.store.SessionUser(r.Context(), cookie.Value, r.Header.Get(pollHeader) == "")
 		switch {
 		case errors.Is(err, store.ErrNotFound):
 			s.fail(w, http.StatusUnauthorized, codeNoSession, "the session has ended")
@@ -179,13 +185,15 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		s.broken(w, r, err)
 		return
 	}
+	// A password typed into the wrong field must not stay in the log for ever.
+	actor := cmp.Or(u.Name, "unknown user")
 	failure := ""
 	if err != nil {
 		failure = err.Error()
 	} else {
 		s.logins.succeeded(in.Name, address)
 	}
-	if err := audit.Record(r.Context(), s.store, in.Name, "login", address, failure); err != nil {
+	if err := audit.Record(r.Context(), s.store, actor, "login", address, failure); err != nil {
 		s.broken(w, r, err)
 		return
 	}
@@ -253,18 +261,30 @@ func (s *Server) audit(w http.ResponseWriter, r *http.Request) {
 	s.reply(w, http.StatusOK, out)
 }
 
-// clientAddress returns the address of the client. Behind a proxy on this
-// machine it is the last one in X-Forwarded-For, which the proxy has added.
+// clientAddress returns the address of the client. X-Forwarded-For is not
+// believed, because the console is not behind a proxy (D-032).
 func clientAddress(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		return r.RemoteAddr
 	}
-	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
-		list := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
-		if ip := net.ParseIP(strings.TrimSpace(list[len(list)-1])); ip != nil {
-			return ip.String()
-		}
-	}
 	return host
+}
+
+// onlyLocal refuses requests for other names than that of this machine. A web
+// site could let its own name lead to 127.0.0.1 and then talk to the console
+// from the browser of somebody with an open tunnel.
+func (s *Server) onlyLocal(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host := r.Host
+		if h, _, err := net.SplitHostPort(host); err == nil {
+			host = h
+		}
+		switch strings.ToLower(host) {
+		case "localhost", "127.0.0.1", "::1", "[::1]":
+			next.ServeHTTP(w, r)
+		default:
+			s.fail(w, http.StatusMisdirectedRequest, codeWrongHost, "open the console as localhost")
+		}
+	})
 }

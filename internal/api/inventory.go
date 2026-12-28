@@ -21,6 +21,7 @@ const (
 	defaultPage = 100
 	maxPage     = 1000
 	maxHistory  = 200
+	maxSearch   = 200 // bytes
 )
 
 func (s *Server) current() (*inventory.Snapshot, inventory.Problem) {
@@ -73,13 +74,19 @@ func (s *Server) status(w http.ResponseWriter, _ *http.Request) {
 }
 
 // failover answers whether the next failover would work.
-func (s *Server) failover(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) failover(w http.ResponseWriter, r *http.Request) {
 	out := struct {
 		Configured bool              `json:"configured"`
 		Report     *readiness.Report `json:"report"` // null until the first look is done
 	}{Configured: s.ready != nil}
 	if s.ready != nil {
 		out.Report = s.ready.Current()
+		// The texts of errors may tell more about the server than a viewer needs.
+		if u := r.Context().Value(userKey{}).(store.User); out.Report != nil && u.Role != store.Operator {
+			report := *out.Report
+			report.Error, report.Backup.Error = "", ""
+			out.Report = &report
+		}
 	}
 	s.reply(w, http.StatusOK, out)
 }
@@ -104,7 +111,7 @@ func list[T any](q url.Values, items []T, match func(T) bool, orders map[string]
 	limit, ok2 := number("limit", defaultPage, 1, maxPage)
 	key, descending := strings.CutPrefix(cmp.Or(q.Get("sort"), "name"), "-")
 	order, ok3 := orders[key]
-	if !ok1 || !ok2 || !ok3 {
+	if !ok1 || !ok2 || !ok3 || len(q.Get("q")) > maxSearch {
 		return 0, nil, false
 	}
 	out := []T{}
@@ -125,9 +132,9 @@ func list[T any](q url.Values, items []T, match func(T) bool, orders map[string]
 	return total, out[offset:min(offset+limit, total)], true
 }
 
-// contains looks for a text without regard to case, also in Turkish: there
+// contains looks for a folded text without regard to case, also in Turkish: there
 // "İzmir" and "izmir", "Iğdır" and "ığdır" belong together.
-func contains(text, part string) bool { return strings.Contains(fold(text), fold(part)) }
+func contains(text, folded string) bool { return strings.Contains(fold(text), folded) }
 
 func fold(s string) string {
 	return strings.NewReplacer("i̇", "i", "ı", "i").Replace(strings.ToLower(strings.ReplaceAll(s, "İ", "i")))
@@ -150,7 +157,7 @@ func (s *Server) devices(w http.ResponseWriter, r *http.Request) {
 	if snapshot != nil {
 		all = snapshot.Devices
 	}
-	text, state, site, role := q.Get("q"), q.Get("state"), q.Get("site"), q.Get("role")
+	text, state, site, role := fold(q.Get("q")), q.Get("state"), q.Get("site"), q.Get("role")
 	type device = inventory.Device
 	total, items, ok := list(q, all, func(d device) bool {
 		return (text == "" || contains(d.Name, text) || contains(d.Hostname, text) || strings.Contains(d.IP, text)) &&
@@ -181,7 +188,7 @@ func (s *Server) sites(w http.ResponseWriter, r *http.Request) {
 	if snapshot != nil {
 		all = snapshot.Sites
 	}
-	text, state := q.Get("q"), inventory.State(q.Get("state"))
+	text, state := fold(q.Get("q")), inventory.State(q.Get("state"))
 	// The worst first.
 	severity := []inventory.State{inventory.StateDown, inventory.StateDegraded, inventory.StateEmpty, inventory.StateUp}
 	type site = inventory.Site

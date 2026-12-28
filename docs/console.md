@@ -43,4 +43,8 @@ and then http://localhost:8480 in the browser.
 - Everything is in `/var/lib/peergate/peergate.db` (SQLite): users, sessions, the
   audit log and 90 days of connection history. Nothing in it is needed for NetBird.
 - `peergate user disable <name>` locks somebody out at once.
-- After 10 failed logins a name has to wait for 15 minutes.
+- After 10 failed logins a name has to wait for 15 minutes; a restart of peergate
+  ends the wait.
+- You are logged out after 12 hours without a click, and after 7 days in any case.
+- The console only answers as `localhost` or `127.0.0.1`. Browsers send its cookie to
+  other services on localhost as well, so do not open unknown ones meanwhile.

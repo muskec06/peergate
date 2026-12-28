@@ -182,7 +182,8 @@ func scanUser(scan func(...any) error, more ...any) (User, error) {
 var noUser = hashPassword(rand.Text())
 
 // Login checks name and password and starts a session. The token is shown to
-// the browser only; the database has its hash.
+// the browser only; the database has its hash. If the name exists, the user is
+// returned with ErrLogin too.
 func (s *Store) Login(ctx context.Context, name, password string) (User, string, error) {
 	if len(password) > 1024 {
 		return User{}, "", ErrLogin
@@ -193,7 +194,7 @@ func (s *Store) Login(ctx context.Context, name, password string) (User, string,
 		return User{}, "", err
 	}
 	if !checkPassword(password, stored) || err != nil || u.Disabled {
-		return User{}, "", ErrLogin
+		return u, "", ErrLogin
 	}
 	token := rand.Text() + rand.Text()
 	now := s.now().Unix()
@@ -219,8 +220,9 @@ func (s *Store) Login(ctx context.Context, name, password string) (User, string,
 	return u, token, nil
 }
 
-// SessionUser returns the user of a session, or ErrNotFound.
-func (s *Store) SessionUser(ctx context.Context, token string) (User, error) {
+// SessionUser returns the user of a session, or ErrNotFound. The session counts
+// as used only if active is true.
+func (s *Store) SessionUser(ctx context.Context, token string, active bool) (User, error) {
 	now := s.now().Unix()
 	var used int64
 	u, err := scanUser(s.db.QueryRowContext(ctx, `SELECT u.id, u.name, u.role, u.disabled, u.created, s.used
@@ -233,7 +235,7 @@ func (s *Store) SessionUser(ctx context.Context, token string) (User, error) {
 	if err != nil {
 		return User{}, err
 	}
-	if now-used >= int64(sessionTouch/time.Second) {
+	if active && now-used >= int64(sessionTouch/time.Second) {
 		if _, err := s.db.ExecContext(ctx, "UPDATE sessions SET used = ? WHERE hash = ?", now, hashToken(token)); err != nil {
 			return User{}, err
 		}

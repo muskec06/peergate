@@ -83,7 +83,7 @@ func TestLists(t *testing.T) {
 			t.Errorf("%s: total %d, %d items, %+v", tc.path, got.Total, len(got.Items), got.Items[:min(1, len(got.Items))])
 		}
 	}
-	for _, path := range []string{"devices?limit=0", "devices?limit=1001", "devices?offset=-1", "devices?sort=x", "devices?state=x", "sites?state=x"} {
+	for _, path := range []string{"devices?limit=0", "devices?q=" + strings.Repeat("x", maxSearch+1), "devices?limit=1001", "devices?offset=-1", "devices?sort=x", "devices?state=x", "sites?state=x"} {
 		if resp := s.do(call{method: "GET", path: "/api/v1/" + path, cookie: cookie}); resp.StatusCode != 400 {
 			t.Errorf("%s: %d", path, resp.StatusCode)
 		}
@@ -143,7 +143,11 @@ func TestFailover(t *testing.T) {
 	for i := 0; s.ready.Current() == nil && i < 500; i++ {
 		time.Sleep(10 * time.Millisecond)
 	}
-	if got := get(); !strings.Contains(got, `"problems":["unreadable"]`) {
+	if got := get(); !strings.Contains(got, `"problems":["unreadable"],"error":""`) {
+		t.Error(got)
+	}
+	cookie = login(t, s, "operator")
+	if got := get(); !strings.Contains(got, "not a deployment directory") {
 		t.Error(got)
 	}
 	if resp := s.do(call{method: "GET", path: "/api/v1/failover"}); resp.StatusCode != 401 {

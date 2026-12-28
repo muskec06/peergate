@@ -16,9 +16,9 @@ export function useApi<T>(path: string, interval = 15_000): Loaded<T> {
 
   useEffect(() => {
     const abort = new AbortController();
-    const load = async () => {
+    const load = async (poll: boolean) => {
       try {
-        const data = await get<T>(path, abort.signal);
+        const data = await get<T>(path, abort.signal, poll);
         setState({ path, data });
       } catch (error) {
         if (abort.signal.aborted) return;
@@ -27,9 +27,9 @@ export function useApi<T>(path: string, interval = 15_000): Loaded<T> {
         setState((old) => (old.path === path && old.data !== undefined ? { path, data: old.data, error: code } : { path, error: code }));
       }
     };
-    void load();
+    void load(false);
     const loadIfSeen = () => {
-      if (document.visibilityState === "visible") void load();
+      if (document.visibilityState === "visible") void load(true);
     };
     const timer = setInterval(loadIfSeen, interval);
     document.addEventListener("visibilitychange", loadIfSeen);

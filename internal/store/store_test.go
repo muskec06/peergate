@@ -117,7 +117,7 @@ func TestLogin(t *testing.T) {
 	}
 	valid := func(token string) bool {
 		t.Helper()
-		u, err := s.SessionUser(ctx, token)
+		u, err := s.SessionUser(ctx, token, true)
 		if err != nil && !errors.Is(err, ErrNotFound) {
 			t.Fatal(err)
 		}
@@ -164,7 +164,7 @@ func TestSessionExpiry(t *testing.T) {
 	_, busy, err := s.Login(ctx, "ayse", password)
 	must(t, err)
 	for now = now.Add(time.Hour); ; now = now.Add(time.Hour) {
-		if _, err := s.SessionUser(ctx, busy); err != nil {
+		if _, err := s.SessionUser(ctx, busy, true); err != nil {
 			break
 		}
 		if now.Sub(time.Now()) > 2*sessionMaxAge {
@@ -182,7 +182,7 @@ func TestSessionExpiry(t *testing.T) {
 		t.Errorf("%d sessions, the old ones must be gone", n)
 	}
 	now = now.Add(sessionIdle + time.Minute)
-	if _, err := s.SessionUser(ctx, idle); !errors.Is(err, ErrNotFound) {
+	if _, err := s.SessionUser(ctx, idle, true); !errors.Is(err, ErrNotFound) {
 		t.Errorf("idle session: %v", err)
 	}
 }
@@ -213,5 +213,31 @@ func TestAudit(t *testing.T) {
 	cancel()
 	if err := s.WriteAudit(cancelled, want); err == nil {
 		t.Error("an entry that was not written gave no error")
+	}
+}
+
+func TestOpenRefusesAReadableFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "copy.db")
+	must(t, os.WriteFile(path, nil, 0o644))
+	if _, err := Open(t.Context(), path); err == nil || !strings.Contains(err.Error(), "chmod 600") {
+		t.Errorf("%v", err)
+	}
+}
+
+func TestPollingDoesNotKeepASession(t *testing.T) {
+	s, ctx := newStore(t), t.Context()
+	now := time.Now()
+	s.now = func() time.Time { return now }
+	must(t, s.AddUser(ctx, "ayse", password, Viewer))
+	_, token, err := s.Login(ctx, "ayse", password)
+	must(t, err)
+	for end := now.Add(sessionIdle - time.Minute); now.Before(end); now = now.Add(time.Hour) {
+		if _, err := s.SessionUser(ctx, token, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now = now.Add(2 * time.Hour)
+	if _, err := s.SessionUser(ctx, token, false); !errors.Is(err, ErrNotFound) {
+		t.Errorf("the session is still there: %v", err)
 	}
 }

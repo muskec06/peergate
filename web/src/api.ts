@@ -96,7 +96,7 @@ export class ApiError extends Error {
   }
 }
 
-async function call<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+async function call<T>(method: string, path: string, body?: unknown, signal?: AbortSignal, poll = false): Promise<T> {
   let response: Response;
   try {
     const init: RequestInit = { method };
@@ -105,6 +105,8 @@ async function call<T>(method: string, path: string, body?: unknown, signal?: Ab
       init.body = JSON.stringify(body);
       init.headers = { "Content-Type": "application/json" };
     }
+    // Such requests do not keep the session alive.
+    if (poll) init.headers = { "Peergate-Poll": "1" };
     response = await fetch(`/api/v1/${path}`, init);
   } catch (error) {
     if (signal?.aborted) throw error;
@@ -117,6 +119,6 @@ async function call<T>(method: string, path: string, body?: unknown, signal?: Ab
   return data as T;
 }
 
-export const get = <T>(path: string, signal?: AbortSignal) => call<T>("GET", path, undefined, signal);
+export const get = <T>(path: string, signal?: AbortSignal, poll = false) => call<T>("GET", path, undefined, signal, poll);
 export const login = (name: string, password: string) => call<Me>("POST", "login", { name, password });
 export const logout = () => call<void>("POST", "logout");
