@@ -5,7 +5,7 @@
 | [01-init](../steps/phase-1/01-init.md) | done | 02a5b4c |
 | [02-tls-hardening](../steps/phase-1/02-tls-hardening.md) | done | fab95a8 |
 | [03-install-test](../steps/phase-1/03-install-test.md) | done | 69cf73a |
-| [04-gate](../steps/phase-1/04-gate.md) | done | see git log |
+| [04-gate](../steps/phase-1/04-gate.md) | done | e973c40 |
 
 ## Handover notes
 

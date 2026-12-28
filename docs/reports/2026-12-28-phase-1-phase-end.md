@@ -9,7 +9,7 @@
 | 01-init | 02a5b4c | Renders Compose, NetBird, Traefik, PostgreSQL and dashboard files; secrets in one file |
 | 02-tls-hardening | fab95a8 | Let's Encrypt through Cloudflare DNS or own certificates; read-only `peergate check host` |
 | 03-install-test | 69cf73a | Clean install, relay-only client, restart and standby tested by one script |
-| 04-gate | this push | All checks run, Phase 2 planned |
+| 04-gate | e973c40 | All checks run, Phase 2 planned |
 
 ## Measurements
 | Metric | Value | Previous | Target |

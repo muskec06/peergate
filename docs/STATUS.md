@@ -38,7 +38,7 @@ the next phase's table here.
 
 Older notes: docs/history/phase-0.md, docs/history/phase-1.md
 
-### phase-1/04-gate — done (see git log)
+### phase-1/04-gate — done (e973c40)
 - What exists: step files in docs/steps/phase-2, phase report in docs/reports, Phase 1 table and notes in docs/history/phase-1.md.
 - Next step will use: `deploy.Load(dir)`, `deploy.SecretsName`, the service `postgres` and volume `netbird_data` of the rendered Compose file (project `peergate`), the `commands` map in internal/cli/cli.go; scripts/install-test.sh as the place for an end-to-end check.
 - Run: `scripts/install-test.sh`
