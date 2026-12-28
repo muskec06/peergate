@@ -23,6 +23,8 @@ var commands = map[string]struct {
 	"start":    {"start the deployment, unless the other server is active", runStart},
 	"stop":     {"stop NetBird here, so that the other server can take over", runStop},
 	"plan":     {"check the network plan, compare it with NetBird and apply it", runPlan},
+	"gateway":  {"write the script that makes a machine the gateway of a site", runGateway},
+	"key":      {"make and revoke keys that enroll devices", runKey},
 	"init":     {"render the deployment for a primary or standby server", runInit},
 	"restore":  {"rebuild a server from a backup, or prove that a backup is usable", runRestore},
 }
