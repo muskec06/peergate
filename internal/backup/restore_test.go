@@ -370,14 +370,3 @@ func TestReplaceData(t *testing.T) {
 		t.Errorf("other secrets: err = %v", err)
 	}
 }
-
-func TestOlder(t *testing.T) {
-	for _, tc := range []struct {
-		a, b string
-		want bool
-	}{{"0.86.0", "0.86.0", false}, {"0.86.0", "0.100.0", true}, {"0.87.0", "0.86.9", false}, {"latest", "0.86.0", false}, {"0.86.0", "", false}} {
-		if older(tc.a, tc.b) != tc.want {
-			t.Errorf("older(%q, %q) = %v", tc.a, tc.b, !tc.want)
-		}
-	}
-}

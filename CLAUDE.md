@@ -45,6 +45,7 @@ product. Details: docs/PROJECT.md (never read end to end, see below).
 - go vet -tags lab ./... ; go test -tags lab ./...  (tests need the lab; only in the step that says so and at phase gates)
 - go vet -tags install ./... ; scripts/install-test.sh  (clean install of a rendered deployment, about 1 minute; log in /tmp/install-test.log)
 - scripts/failover-test.sh  (primary and standby on one machine, about 1 minute; log in /tmp/failover-test.log)
+- scripts/upgrade-test.sh  (from the NetBird version before to the current one and back, about 1 minute; log in /tmp/upgrade-test.log; leaves stopped containers)
 - scripts/plan-test.sh ; scripts/same-lan-test.sh ; scripts/serve-test.sh  (need the lab; about 10 seconds each; logs in /tmp/<name>-test.log)
 - cd web && npm run check && npm test && npm run build  (console; the build goes into internal/web/dist, which is not committed)
 - scripts/enroll-test.sh  (keys, gateways and notebooks from end to end, 40 seconds; needs the lab after plan-test.sh and serve-test.sh)

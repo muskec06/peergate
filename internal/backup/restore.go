@@ -245,7 +245,7 @@ func Restore(ctx context.Context, o RestoreOptions) (c Content, err error) {
 	}
 	defer u.remove()
 	// The other way round NetBird updates the data itself.
-	if theirs, ours := imageVersion(u.manifest.Images["netbird-server"]), deploy.NetBirdVersion(); older(ours, theirs) {
+	if theirs, ours := imageVersion(u.manifest.Images["netbird-server"]), deploy.NetBirdVersion(); deploy.OlderVersion(ours, theirs) {
 		return c, fmt.Errorf("the backup is from NetBird %s, but this peergate deploys %s; use the peergate version that made it, or a newer one", theirs, ours)
 	}
 
@@ -501,7 +501,7 @@ func (o RestoreOptions) checkVersion(ctx context.Context, m Manifest) error {
 		image = strings.TrimSpace(image)
 		name, _, _ := strings.Cut(image, ":")
 		ours := imageVersion(image)
-		if strings.HasSuffix(name, service) && older(ours, theirs) {
+		if strings.HasSuffix(name, service) && deploy.OlderVersion(ours, theirs) {
 			return fmt.Errorf("the backup is from NetBird %s, this server has %s; run \"peergate init --force\" here with the peergate version of the other server first", theirs, ours)
 		}
 	}
@@ -513,20 +513,4 @@ func imageVersion(image string) string {
 	image, _, _ = strings.Cut(image, "@")
 	_, version, _ := strings.Cut(image, ":")
 	return version
-}
-
-// older compares versions such as 0.86.0. What is not a version is not older.
-func older(a, b string) bool {
-	x, y := strings.Split(a, "."), strings.Split(b, ".")
-	for i := range min(len(x), len(y)) {
-		m, errM := strconv.Atoi(x[i])
-		n, errN := strconv.Atoi(y[i])
-		if errM != nil || errN != nil {
-			return false
-		}
-		if m != n {
-			return m < n
-		}
-	}
-	return false
 }

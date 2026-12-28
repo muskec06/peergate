@@ -102,4 +102,5 @@ As root on the server:
   the change-over once while nobody depends on it: [deploy/failover.md](deploy/failover.md).
 - What to do if something breaks: [emergencies.md](emergencies.md); if something is stolen:
   [security.md](security.md).
+- A new version of peergate or NetBird: [deploy/upgrade.md](deploy/upgrade.md).
 - Certificates and the checklist for the host: [deploy/hardening.md](deploy/hardening.md).

@@ -1,0 +1,35 @@
+# For scripts/upgrade-test.sh: two servers, each a machine of its own with Docker
+# inside, and two clients with different versions of NetBird. The hosts file plays DNS.
+x-server: &server
+  image: docker:29-dind
+  privileged: true
+  command: [dockerd, --host=unix:///var/run/docker.sock]
+  environment: {SSL_CERT_FILE: /work/ca.pem}
+  volumes:
+    - ${TEST_WORK}:/work
+    - ${TEST_WORK}/hosts:/etc/hosts
+
+x-client: &client
+  image: netbirdio/netbird:${NEW_VERSION}
+  profiles: [clients]
+  cap_add: [NET_ADMIN]
+  devices: ["/dev/net/tun:/dev/net/tun"]
+  environment:
+    NB_MANAGEMENT_URL: https://${TEST_DOMAIN}
+    NB_SETUP_KEY: ${SETUP_KEY:-}
+    NB_WG_KERNEL_DISABLED: "true"
+    SSL_CERT_FILE: /ca.pem
+  volumes:
+    - ${TEST_WORK}/ca.pem:/ca.pem:ro
+    - ${TEST_WORK}/hosts:/etc/hosts
+
+services:
+  server: *server
+  spare: *server # an empty server for the way back
+  client-a:
+    <<: *client
+    image: netbirdio/netbird:${OLD_VERSION}
+    hostname: upgrade-client-a
+  client-b:
+    <<: *client
+    hostname: upgrade-client-b

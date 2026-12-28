@@ -28,6 +28,7 @@ yet; that is the pilot. See [docs/STATUS.md](docs/STATUS.md).
 - [Emergencies](docs/emergencies.md) ([Türkçe](docs/tr/acil-durumlar.md))
 - [Failover](docs/deploy/failover.md), [backup and restore](docs/deploy/backup.md), [if something is stolen](docs/security.md)
 - [Sites, gateways and devices](docs/deploy/enroll.md), [the network plan](docs/plan.md)
+- [Upgrades](docs/deploy/upgrade.md)
 - [The console](docs/console.md), [alerts](docs/alerts.md), [services](docs/deploy/systemd.md)
 
 ## License
