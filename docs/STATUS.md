@@ -27,14 +27,14 @@ the next phase's table here.
 
 | Step | Status | Commit |
 | --- | --- | --- |
-| [01-skeleton](steps/phase-0/01-skeleton.md) | done | HASH01 |
+| [01-skeleton](steps/phase-0/01-skeleton.md) | done | fcbc5b0 |
 | [02-lab](steps/phase-0/02-lab.md) | pending | |
 | [03-netbird-client](steps/phase-0/03-netbird-client.md) | pending | |
 | [04-gate](steps/phase-0/04-gate.md) | pending | |
 
 ## Handover notes (last 3)
 
-### phase-0/01-skeleton — done (HASH01)
+### phase-0/01-skeleton — done (fcbc5b0)
 - What exists: cmd/peergate (main), internal/cli (Run, planned commands), internal/version; scripts/setup.sh, scripts/progress.py; CI (build, vet, gofmt, test); LICENSE (proprietary), THIRD_PARTY.md, docs structure.
 - Next step will use: `cli.Run(args, stdout, stderr) int`; add real subcommands by replacing entries in `planned`.
 - Run: `bash scripts/setup.sh && go test ./...`
