@@ -50,6 +50,12 @@ jobs:
         working-directory: web
       - name: the console is in the binary
         run: go test ./internal/web
+      - name: the files of a release
+        run: |
+          scripts/release.sh v0.0.0-ci
+          tar -xzOf dist/v0.0.0-ci/peergate_0.0.0-ci_linux_amd64.tar.gz peergate_0.0.0-ci_linux_amd64/peergate >/tmp/peergate
+          chmod +x /tmp/peergate
+          [ "$(/tmp/peergate version)" = "peergate 0.0.0-ci" ]
 
   lab:
     runs-on: ubuntu-latest

@@ -14,7 +14,7 @@ and accounts. A second server for failover comes afterwards: the last section.
 | A machine in the site | Linux with systemd or OpenRC, root, an address in the LAN of the site |
 | The program `peergate` | on the server and on your computer, in `/usr/local/bin` |
 
-`peergate version` must work on both. There are no packages yet: build it with
+`peergate version` must work on both. Unpack the archive you were given. Without one build it with
 `CGO_ENABLED=0 go build ./cmd/peergate`; for the console build `web/` before that.
 
 ## 1. Name and token

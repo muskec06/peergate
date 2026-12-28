@@ -20,7 +20,7 @@ the next phase's table here.
 | 4 | API and read-only console | 7 | done |
 | 5 | Enrollment and gateways | 4 | done |
 | 6 | Monitoring and actions | 5 | done |
-| 7 | Release | 6 | active |
+| 7 | Release | 7 | active |
 | 8 | Pilot (real infrastructure) | 6 | pending |
 
 ## Phase 7 — Release
@@ -30,7 +30,8 @@ the next phase's table here.
 | [01-hardening](steps/phase-7/01-hardening.md) | done | e878aa4 |
 | [02a-guide](steps/phase-7/02a-guide.md) | done | 86d6bd3 |
 | [02b-emergencies](steps/phase-7/02b-emergencies.md) | partial | ea76b6e |
-| [03-packaging](steps/phase-7/03-packaging.md) | pending | |
+| [03a-packages](steps/phase-7/03a-packages.md) | pending | |
+| [03b-upgrades](steps/phase-7/03b-upgrades.md) | pending | |
 | [04-load-test](steps/phase-7/04-load-test.md) | pending | |
 | [05-gate](steps/phase-7/05-gate.md) | pending | |
 
@@ -49,7 +50,7 @@ Older notes: docs/history/phase-0.md, docs/history/phase-1.md, docs/history/phas
 - Next step will use: docs/guide.md as it stands, on a bare Debian container (image `peergate-lab-debian` has systemd).
 - Run: `go test ./internal/cli -run Docs`
 - Decision: D-044.
-- Open/problem: menu names were read from the dashboard 2.104.0 image, check them again at an update. The binary must be built with `CGO_ENABLED=0`, otherwise it does not run on Alpine (03-packaging).
+- Open/problem: menu names were read from the dashboard 2.104.0 image, check them again at an update. The binary must be built with `CGO_ENABLED=0`, otherwise it does not run on Alpine (done in 03a).
 
 ### phase-7/01-hardening — done (e878aa4)
 - What exists: deploy/systemd (units, `options.example`), docs/deploy/systemd.md, docs/security.md, internal/deploy/images.txt (digests), `deploy.Rebuild` (restore renders anew), limits in `backup.Pull`, `govulncheck` and `npm audit` in CI, actions pinned to commits.

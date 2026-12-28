@@ -14,7 +14,7 @@ geçer. Yedek sunucu sonradan eklenir: son bölüm.
 | Sahada bir makine | systemd ya da OpenRC kullanan Linux, root, sahanın LAN'ında bir adres |
 | `peergate` programı | sunucuda ve bilgisayarınızda, `/usr/local/bin` içinde |
 
-`peergate version` ikisinde de çalışmalı. Henüz paket yok: `CGO_ENABLED=0 go build ./cmd/peergate`
+`peergate version` ikisinde de çalışmalı. Size verilen arşivi açın. Arşiv yoksa `CGO_ENABLED=0 go build ./cmd/peergate`
 ile derleyin; konsol için önce `web/` klasörünü derleyin.
 
 ## 1. Alan adı ve token
