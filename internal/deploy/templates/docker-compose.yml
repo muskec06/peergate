@@ -93,12 +93,33 @@ services:
       NB_DISABLE_GEOLOCATION: "true"
       # Set in the shell for the first start only, see docs/deploy/install.md.
       NB_SETUP_PAT_ENABLED: ${NB_SETUP_PAT_ENABLED:-false}
+{{- if not .Relays}}
     ports:
       - "3478:3478/udp"
+{{- end}}
     volumes:
       - netbird_data:/var/lib/netbird
       - ./config.yaml:/etc/netbird/config.yaml:ro
     logging: *logging
+{{- if .Relays}}
+
+  # Relay and STUN. Runs on both servers all the time, also on the standby, and
+  # knows nothing but the shared secret.
+  relay:
+    image: netbirdio/relay:{{.Versions.NetBird}}
+    restart: unless-stopped
+    networks: [edge]
+    environment:
+      NB_LISTEN_ADDRESS: ":80"
+      NB_EXPOSED_ADDRESS: "rels://{{.OwnRelay}}:443"
+      NB_AUTH_SECRET: ${NB_AUTH_SECRET:?missing in .env}
+      NB_ENABLE_STUN: "true"
+      NB_STUN_PORTS: "3478"
+      NB_LOG_LEVEL: info
+    ports:
+      - "3478:3478/udp"
+    logging: *logging
+{{- end}}
 
   dashboard:
     image: netbirdio/dashboard:{{.Versions.Dashboard}}

@@ -44,6 +44,7 @@ product. Details: docs/PROJECT.md (never read end to end, see below).
 - scripts/lab.sh up|down|status|logs [service]  (local lab; log in /tmp/lab.log, API URL and token in data/lab/lab.env)
 - go vet -tags lab ./... ; go test -tags lab ./...  (tests need the lab; only in the step that says so and at phase gates)
 - go vet -tags install ./... ; scripts/install-test.sh  (clean install of a rendered deployment, about 1 minute; log in /tmp/install-test.log)
+- scripts/failover-test.sh  (primary and standby on one machine, about 1 minute; log in /tmp/failover-test.log)
 - python3 scripts/progress.py  (progress summary; raw data for reports)
 
 ## Session routine

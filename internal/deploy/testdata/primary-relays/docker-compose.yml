@@ -1,0 +1,126 @@
+# NetBird deployment, role: primary. Rendered by "peergate init"; run it again
+# instead of editing this file. Secrets are read from .env in this directory.
+name: peergate
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "50m"
+    max-file: "5"
+
+services:
+  traefik:
+    image: traefik:v3.7.23
+    restart: unless-stopped
+    networks:
+      edge:
+        # Fixed, because NetBird trusts forwarded headers from this address only.
+        ipv4_address: 172.30.0.10
+    ports:
+      - "80:80"
+      - "443:443"
+    command:
+      - "--log.level=INFO"
+      - "--providers.file.filename=/etc/traefik/dynamic.yaml"
+      - "--entrypoints.web.address=:80"
+      - "--entrypoints.web.http.redirections.entrypoint.to=websecure"
+      - "--entrypoints.web.http.redirections.entrypoint.scheme=https"
+      - "--entrypoints.websecure.address=:443"
+      # Drop headers that only look like forwarded headers (X_Forwarded_For).
+      - "--entrypoints.web.http.aliasHeadersStrategy=delete"
+      - "--entrypoints.websecure.http.aliasHeadersStrategy=delete"
+      # Clients keep gRPC streams and relay connections open for days.
+      - "--entrypoints.websecure.transport.respondingTimeouts.readTimeout=0"
+      - "--entrypoints.websecure.transport.respondingTimeouts.writeTimeout=0"
+      - "--entrypoints.websecure.transport.respondingTimeouts.idleTimeout=0"
+      # DNS-01: the server needs no inbound connection to get a certificate, so
+      # the standby has one while the domain still points to the primary.
+      - "--certificatesresolvers.letsencrypt.acme.email=admin@example.com"
+      - "--certificatesresolvers.letsencrypt.acme.storage=/acme/acme.json"
+      - "--certificatesresolvers.letsencrypt.acme.dnschallenge.provider=cloudflare"
+      - "--certificatesresolvers.letsencrypt.acme.dnschallenge.resolvers=1.1.1.1:53,1.0.0.1:53"
+    environment:
+      CF_DNS_API_TOKEN: ${CF_DNS_API_TOKEN:?missing in .env}
+    volumes:
+      - ./traefik.yaml:/etc/traefik/dynamic.yaml:ro
+      - acme_data:/acme
+    logging: *logging
+
+  postgres:
+    image: postgres:17.12-alpine
+    restart: unless-stopped
+    networks: [db]
+    environment:
+      POSTGRES_USER: netbird
+      POSTGRES_DB: netbird
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?missing in .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./postgres-init.sql:/docker-entrypoint-initdb.d/10-databases.sql:ro
+    healthcheck:
+      # Over TCP: the temporary server that runs the init scripts has no TCP listener.
+      test: ["CMD", "pg_isready", "-q", "-h", "127.0.0.1", "-U", "netbird"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    logging: *logging
+
+  netbird-server:
+    image: netbirdio/netbird-server:0.86.0
+    restart: unless-stopped
+    networks: [edge, db]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NB_AUTH_SECRET: ${NB_AUTH_SECRET:?missing in .env}
+      NB_STORE_ENCRYPTION_KEY: ${NB_STORE_ENCRYPTION_KEY:?missing in .env}
+      NB_IDP_SESSION_COOKIE_ENCRYPTION_KEY: ${NB_IDP_SESSION_COOKIE_ENCRYPTION_KEY:?missing in .env}
+      # Used for all three databases, so that config.yaml holds no password.
+      PGPASSWORD: ${POSTGRES_PASSWORD:?missing in .env}
+      # The server exits at start if it cannot download the GeoLite2 database.
+      NB_DISABLE_GEOLOCATION: "true"
+      # Set in the shell for the first start only, see docs/deploy/install.md.
+      NB_SETUP_PAT_ENABLED: ${NB_SETUP_PAT_ENABLED:-false}
+    volumes:
+      - netbird_data:/var/lib/netbird
+      - ./config.yaml:/etc/netbird/config.yaml:ro
+    logging: *logging
+
+  # Relay and STUN. Runs on both servers all the time, also on the standby, and
+  # knows nothing but the shared secret.
+  relay:
+    image: netbirdio/relay:0.86.0
+    restart: unless-stopped
+    networks: [edge]
+    environment:
+      NB_LISTEN_ADDRESS: ":80"
+      NB_EXPOSED_ADDRESS: "rels://relay1.example.com:443"
+      NB_AUTH_SECRET: ${NB_AUTH_SECRET:?missing in .env}
+      NB_ENABLE_STUN: "true"
+      NB_STUN_PORTS: "3478"
+      NB_LOG_LEVEL: info
+    ports:
+      - "3478:3478/udp"
+    logging: *logging
+
+  dashboard:
+    image: netbirdio/dashboard:v2.104.0
+    restart: unless-stopped
+    networks: [edge]
+    env_file: [dashboard.env]
+    logging: *logging
+
+networks:
+  edge:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+  # No route to the outside.
+  db:
+    internal: true
+
+volumes:
+  acme_data:
+  postgres_data:
+  netbird_data:

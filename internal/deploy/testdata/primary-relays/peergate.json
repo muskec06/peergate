@@ -1,0 +1,6 @@
+{
+  "role": "primary",
+  "domain": "netbird.example.com",
+  "tls": "acme",
+  "relays": ["relay1.example.com", "relay2.example.com"]
+}

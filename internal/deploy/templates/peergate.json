@@ -1,5 +1,6 @@
 {
   "role": "{{.Role}}",
   "domain": "{{.Domain}}",
-  "tls": "{{.TLS}}"
+  "tls": "{{.TLS}}"{{if .Relays}},
+  "relays": ["{{index .Relays 0}}", "{{index .Relays 1}}"]{{end}}
 }

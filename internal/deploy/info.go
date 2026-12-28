@@ -16,6 +16,19 @@ type Info struct {
 	Role   Role    `json:"role"`
 	Domain string  `json:"domain"`
 	TLS    TLSMode `json:"tls"`
+	// Relays are the names of the relays on primary and standby, or empty.
+	Relays []string `json:"relays,omitempty"`
+}
+
+// OwnRelay is the DNS name of the relay on this server, or "".
+func (i Info) OwnRelay() string {
+	switch {
+	case len(i.Relays) != 2:
+		return ""
+	case i.Role == Standby:
+		return i.Relays[1]
+	}
+	return i.Relays[0]
 }
 
 // Load reads what Init rendered into dir.

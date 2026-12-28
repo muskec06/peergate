@@ -30,8 +30,35 @@ with it anyone can read all of them. The servers get only the public key
   can be in one dump and not in the other.
 - During the run the unencrypted dumps are in a private directory inside the
   deployment directory. It needs about as much free space as the databases.
-- The files must also leave the server; copying them to the standby is Phase 2
-  step 03.
+- The files must also leave the server, see "Copies on the standby".
+
+## Copies on the standby
+
+The standby fetches new backups over SSH. The primary has no access to the
+standby, so whoever takes it over cannot delete the copies there; and the key of
+the standby can do nothing on the primary but read these encrypted files.
+
+1. On the standby: `ssh-keygen -t ed25519 -N "" -f /root/.ssh/peergate-backup`
+2. On the primary, one line in `/root/.ssh/authorized_keys`:
+
+       command="/usr/local/bin/peergate backup serve --out /var/backups/peergate --domain <domain>",restrict ssh-ed25519 AAAA...
+
+   `PermitRootLogin forced-commands-only` in `sshd_config` is enough for it.
+3. On the standby, connect once with `ssh -i /root/.ssh/peergate-backup root@<primary>`
+   and compare the host key before accepting it; end with Ctrl-D.
+4. On the standby, every hour with a timer like the one below:
+
+       peergate backup pull --dir /opt/peergate --out /var/backups/peergate --from root@<primary> --ssh-key /root/.ssh/peergate-backup
+
+A pull fetches only backups newer than the newest copy and never deletes a copy
+because it is gone on the primary; the standby has its own retention. The checksum
+of each file is compared, but whether the content is good shows only
+`peergate restore --verify`, which needs the private key.
+
+`peergate check backups --dir /opt/peergate --out /var/backups/peergate` works on
+both servers and fails if the newest backup is older than 13 hours (`--max-age`)
+or the last run failed. It warns if a backup is less than half as big as the one
+before.
 
 ## Checking a backup
 

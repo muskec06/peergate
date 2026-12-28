@@ -35,6 +35,18 @@ http:
 {{- else}}
       tls: {}
 {{- end}}
+{{- if .Relays}}
+    relay:
+      rule: "Host(`{{.OwnRelay}}`)"
+      entryPoints: [websecure]
+      service: relay
+{{- if .ACME}}
+      tls:
+        certResolver: letsencrypt
+{{- else}}
+      tls: {}
+{{- end}}
+{{- end}}
   services:
     netbird-grpc:
       loadBalancer:
@@ -48,6 +60,12 @@ http:
       loadBalancer:
         servers:
           - url: "http://dashboard:80"
+{{- if .Relays}}
+    relay:
+      loadBalancer:
+        servers:
+          - url: "http://relay:80"
+{{- end}}
 {{- if not .ACME}}
 # Restart Traefik after replacing the files: docker compose restart traefik
 tls:

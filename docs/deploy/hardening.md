@@ -29,11 +29,12 @@ With a private CA, its root must be installed on every device.
 - [ ] Clock synchronized over NTP (checked)
 - [ ] `.env` has mode 0600 (checked), and a copy is kept off the server
 - [ ] SSH: keys only (`PasswordAuthentication no`), no root password login
+      (`PermitRootLogin forced-commands-only` on the primary, for the backup copies)
 - [ ] Provider firewall open only for 80/tcp, 443/tcp, 3478/udp and SSH.
       Use the provider's firewall: ports published by Docker bypass ufw.
 - [ ] Automatic security updates (Debian, Ubuntu: `unattended-upgrades`)
 - [ ] Only administrators in the `docker` group; it equals root
-- [ ] Backups are stored off the host (Phase 2)
+- [ ] Backups are copied to the standby and are recent (`peergate check backups`)
 
 Container logs are limited to 5 files of 50 MB per service by the rendered
 Compose file.

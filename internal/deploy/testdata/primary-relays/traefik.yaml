@@ -1,0 +1,48 @@
+# Traefik routes. Rendered by "peergate init"; run it again instead of editing
+# this file.
+http:
+  routers:
+    netbird-grpc:
+      rule: "Host(`netbird.example.com`) && (PathPrefix(`/signalexchange.SignalExchange/`) || PathPrefix(`/management.ManagementService/`))"
+      entryPoints: [websecure]
+      service: netbird-grpc
+      priority: 100
+      tls:
+        certResolver: letsencrypt
+    netbird-http:
+      rule: "Host(`netbird.example.com`) && (PathPrefix(`/api`) || PathPrefix(`/oauth2`) || PathPrefix(`/relay`) || PathPrefix(`/ws-proxy/`))"
+      entryPoints: [websecure]
+      service: netbird-http
+      priority: 100
+      tls:
+        certResolver: letsencrypt
+    dashboard:
+      rule: "Host(`netbird.example.com`)"
+      entryPoints: [websecure]
+      service: dashboard
+      priority: 1
+      tls:
+        certResolver: letsencrypt
+    relay:
+      rule: "Host(`relay1.example.com`)"
+      entryPoints: [websecure]
+      service: relay
+      tls:
+        certResolver: letsencrypt
+  services:
+    netbird-grpc:
+      loadBalancer:
+        servers:
+          - url: "h2c://netbird-server:80"
+    netbird-http:
+      loadBalancer:
+        servers:
+          - url: "http://netbird-server:80"
+    dashboard:
+      loadBalancer:
+        servers:
+          - url: "http://dashboard:80"
+    relay:
+      loadBalancer:
+        servers:
+          - url: "http://relay:80"

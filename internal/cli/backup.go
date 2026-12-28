@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"os/signal"
 	"syscall"
 
@@ -13,18 +14,29 @@ import (
 )
 
 func runBackup(args []string, stdout, stderr io.Writer) int {
-	if len(args) > 0 && args[0] == "keygen" {
-		return runBackupKeygen(args[1:], stdout, stderr)
+	if len(args) > 0 {
+		switch args[0] {
+		case "keygen":
+			return runBackupKeygen(args[1:], stdout, stderr)
+		case "pull":
+			return runBackupPull(args[1:], stdout, stderr)
+		case "serve":
+			return runBackupServe(args[1:], os.Stdin, stdout, stderr)
+		}
 	}
 	o := backup.Options{Keep: backup.DefaultRetention}
 	fs := flag.NewFlagSet("backup", flag.ContinueOnError)
 	fs.Usage = func() {
 		fmt.Fprintln(fs.Output(), "Usage: peergate backup --dir <dir> --out <dir> --recipient <public key> [options]")
 		fmt.Fprintln(fs.Output(), "       peergate backup keygen --out <file>")
+		fmt.Fprintln(fs.Output(), "       peergate backup pull --dir <dir> --out <dir> --from <user@host> --ssh-key <file>")
+		fmt.Fprintln(fs.Output(), "       peergate backup serve --out <dir> --domain <name>")
 		fmt.Fprintln(fs.Output())
 		fmt.Fprintln(fs.Output(), "Writes one encrypted file with everything needed to rebuild the server, then")
 		fmt.Fprintln(fs.Output(), "removes backups that are no longer needed. The server keeps running.")
 		fmt.Fprintln(fs.Output(), "keygen makes the key pair. Do that on your own computer, not on the server.")
+		fmt.Fprintln(fs.Output(), "pull runs on the standby and copies new backups from the primary, where its SSH")
+		fmt.Fprintln(fs.Output(), "key is bound to serve.")
 		fmt.Fprintln(fs.Output())
 		fs.PrintDefaults()
 	}
@@ -32,9 +44,7 @@ func runBackup(args []string, stdout, stderr io.Writer) int {
 	fs.StringVar(&o.Out, "out", "", "`directory` for the backups")
 	fs.StringVar(&o.Recipient, "recipient", "", "public `key` (age1...) to encrypt to")
 	fs.StringVar(&o.Project, "project", backup.DefaultProject, "Compose project `name` of the deployment")
-	fs.IntVar(&o.Keep.Daily, "keep-daily", o.Keep.Daily, "number of days to keep a backup of")
-	fs.IntVar(&o.Keep.Weekly, "keep-weekly", o.Keep.Weekly, "number of weeks to keep a backup of")
-	fs.IntVar(&o.Keep.Monthly, "keep-monthly", o.Keep.Monthly, "number of months to keep a backup of")
+	keepFlags(fs, &o.Keep)
 	if code, ok := parseFlags(fs, args, stdout, stderr); !ok {
 		return code
 	}
@@ -54,6 +64,77 @@ func runBackup(args []string, stdout, stderr io.Writer) int {
 	}
 	if err != nil {
 		fmt.Fprintf(stderr, "peergate backup: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+func keepFlags(fs *flag.FlagSet, keep *backup.Retention) {
+	fs.IntVar(&keep.Daily, "keep-daily", keep.Daily, "number of days to keep a backup of")
+	fs.IntVar(&keep.Weekly, "keep-weekly", keep.Weekly, "number of weeks to keep a backup of")
+	fs.IntVar(&keep.Monthly, "keep-monthly", keep.Monthly, "number of months to keep a backup of")
+}
+
+func runBackupPull(args []string, stdout, stderr io.Writer) int {
+	o := backup.PullOptions{Keep: backup.DefaultRetention}
+	fs := flag.NewFlagSet("backup pull", flag.ContinueOnError)
+	fs.Usage = func() {
+		fmt.Fprintln(fs.Output(), "Usage: peergate backup pull --dir <dir> --out <dir> --from <user@host> --ssh-key <file> [options]")
+		fmt.Fprintln(fs.Output())
+		fs.PrintDefaults()
+	}
+	fs.StringVar(&o.Dir, "dir", "", "deployment `directory` of the standby")
+	fs.StringVar(&o.Out, "out", "", "`directory` for the copies")
+	fs.StringVar(&o.From, "from", "", "SSH `user@host` of the primary")
+	fs.IntVar(&o.Port, "port", 22, "SSH `port` of the primary")
+	fs.StringVar(&o.KeyFile, "ssh-key", "", "private SSH key `file` for the primary")
+	fs.StringVar(&o.KnownHosts, "known-hosts", "", "`file` with the host key of the primary (default: the one of ssh)")
+	keepFlags(fs, &o.Keep)
+	if code, ok := parseFlags(fs, args, stdout, stderr); !ok {
+		return code
+	}
+	if o.Dir == "" || o.Out == "" || o.From == "" || o.KeyFile == "" {
+		fmt.Fprintln(stderr, "peergate backup pull: --dir, --out, --from and --ssh-key are required")
+		return 2
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	st, copied, err := backup.Pull(ctx, o)
+	for _, name := range copied {
+		fmt.Fprintf(stdout, "copied   %s\n", name)
+	}
+	for _, name := range st.Removed {
+		fmt.Fprintf(stdout, "removed  %s\n", name)
+	}
+	if err != nil {
+		fmt.Fprintf(stderr, "peergate backup pull: %v\n", err)
+		return 1
+	}
+	fmt.Fprintf(stdout, "newest   %s\n", st.LastSuccess.Format("2006-01-02 15:04 UTC"))
+	return 0
+}
+
+func runBackupServe(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("backup serve", flag.ContinueOnError)
+	fs.Usage = func() {
+		fmt.Fprintln(fs.Output(), "Usage: peergate backup serve --out <dir> --domain <name>")
+		fmt.Fprintln(fs.Output())
+		fmt.Fprintln(fs.Output(), "Answers \"peergate backup pull\" on standard input and output. Meant as the only")
+		fmt.Fprintln(fs.Output(), "command an SSH key of the standby can run; see docs/deploy/backup.md.")
+		fmt.Fprintln(fs.Output())
+		fs.PrintDefaults()
+	}
+	out := fs.String("out", "", "`directory` with the backups")
+	domain := fs.String("domain", "", "`domain` of the deployment")
+	if code, ok := parseFlags(fs, args, stdout, stderr); !ok {
+		return code
+	}
+	if *out == "" || *domain == "" {
+		fmt.Fprintln(stderr, "peergate backup serve: --out and --domain are required")
+		return 2
+	}
+	if err := backup.Serve(*out, *domain, stdin, stdout); err != nil {
+		fmt.Fprintf(stderr, "peergate backup serve: %v\n", err)
 		return 1
 	}
 	return 0

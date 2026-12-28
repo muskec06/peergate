@@ -1,0 +1,25 @@
+# Two clients for scripts/failover-test.sh, both over a relay only. They find
+# the servers through /etc/hosts, which the script writes in place of DNS.
+name: peergate-failover-clients
+
+x-client: &client
+  image: netbirdio/netbird:${NETBIRD_VERSION}
+  cap_add: [NET_ADMIN]
+  devices: ["/dev/net/tun:/dev/net/tun"]
+  environment:
+    NB_MANAGEMENT_URL: https://${TEST_DOMAIN}
+    NB_SETUP_KEY: ${SETUP_KEY}
+    NB_WG_KERNEL_DISABLED: "true"
+    NB_FORCE_RELAY: "true"
+    SSL_CERT_FILE: /ca.pem
+  volumes:
+    - ${TEST_WORK}/ca.pem:/ca.pem:ro
+    - ${TEST_WORK}/hosts:/etc/hosts
+
+services:
+  client-a:
+    <<: *client
+    hostname: failover-client-a
+  client-b:
+    <<: *client
+    hostname: failover-client-b

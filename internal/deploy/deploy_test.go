@@ -48,8 +48,13 @@ func read(t *testing.T, path ...string) string {
 func TestGolden(t *testing.T) {
 	// Between them the two cover both roles and both TLS modes.
 	standby := Options{Role: Standby, Domain: "netbird.example.com", TLS: TLSFiles}
-	for _, o := range []Options{primary(""), standby} {
-		role := o.Role
+	relays := []string{"relay1.example.com", "relay2.example.com"}
+	primaryRelays, standbyRelays := primary(""), standby
+	primaryRelays.Relays, standbyRelays.Relays = relays, relays
+	for golden, o := range map[string]Options{
+		"primary": primary(""), "standby": standby, "primary-relays": primaryRelays, "standby-relays": standbyRelays,
+	} {
+		dir := golden
 		files, err := render(o)
 		if err != nil {
 			t.Fatal(err)
@@ -58,7 +63,7 @@ func TestGolden(t *testing.T) {
 			t.Errorf("%d files rendered, %d in fileOrder", len(files), len(fileOrder))
 		}
 		for _, name := range fileOrder {
-			golden := filepath.Join("testdata", string(role), name)
+			golden := filepath.Join("testdata", dir, name)
 			if *update {
 				if err := os.MkdirAll(filepath.Dir(golden), 0o755); err != nil {
 					t.Fatal(err)
@@ -81,7 +86,7 @@ func TestInitAndRepeat(t *testing.T) {
 			t.Errorf("first run: %s %s", name, state)
 		}
 	}
-	if info, err := Load(dir); err != nil || info != (Info{Primary, "netbird.example.com", TLSACME}) {
+	if info, err := Load(dir); err != nil || info.Role != Primary || info.Domain != "netbird.example.com" || info.TLS != TLSACME || info.OwnRelay() != "" {
 		t.Errorf("info %+v, err %v", info, err)
 	}
 	secrets := read(t, dir, SecretsName)
@@ -230,6 +235,12 @@ func TestValidate(t *testing.T) {
 	}
 	o.TLS = "none"
 	wantError(t, o, "TLS mode")
+	for _, relays := range [][]string{{"r1.example.com"}, {"r1.example.com", ""}, {"r.example.com", "r.example.com"},
+		{"r1.example.com", "netbird.example.com"}, {"r1.example.com", "192.0.2.1"}, {"a.example.com", "b.example.com", "c.example.com"}} {
+		o = primary(t.TempDir())
+		o.Relays = relays
+		wantError(t, o, "relay")
+	}
 }
 
 // Compose itself must accept the files. The daemon is not needed for this.

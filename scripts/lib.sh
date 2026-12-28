@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Functions shared by scripts/lab.sh and scripts/install-test.sh. The caller
+# Functions shared by the scripts in this directory. The caller
 # defines: log (file), die MESSAGE, dc ARGS... (docker compose for the services).
 API_TOKEN=
 CURL_OPTS=()
@@ -45,4 +45,24 @@ bootstrap() {
   reply=$(api POST "$1/api/setup-keys" "$body") || die "setup key creation failed"
   SETUP_KEY=$(jq -r '.key // empty' <<<"$reply")
   [ -n "$SETUP_KEY" ] || die "setup key response has no key"
+}
+
+# A CA that exists for one test run only, in $work.
+make_ca() {
+  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 90 -subj "/CN=peergate test CA" \
+    -keyout "$work/ca.key" -out "$work/ca.pem" >>"$log" 2>&1 || die "could not create the test CA"
+}
+
+# make_certificate DIR NAME...: certificate and key for these DNS names.
+make_certificate() {
+  local dir=$1 names
+  shift
+  names=$(printf 'DNS:%s,' "$@")
+  {
+    openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj "/CN=$1" \
+      -keyout "$dir/privkey.pem" -out "$work/server.csr" &&
+      openssl x509 -req -in "$work/server.csr" -CA "$work/ca.pem" -CAkey "$work/ca.key" -days 90 \
+        -extfile <(echo "subjectAltName=${names%,}") -out "$dir/fullchain.pem"
+  } >>"$log" 2>&1 || die "could not create a test certificate"
+  chmod 600 "$dir/privkey.pem"
 }

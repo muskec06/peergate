@@ -43,20 +43,6 @@ cleanup() {
   rm -rf "$work"
 }
 
-# The certificate for $domain, signed by a CA that exists for this run only.
-make_certificate() {
-  local c=$work/primary/certs
-  {
-    openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 90 -subj "/CN=peergate test CA" \
-      -keyout "$work/ca.key" -out "$work/ca.pem"
-    openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj "/CN=$domain" \
-      -keyout "$c/privkey.pem" -out "$work/server.csr"
-    openssl x509 -req -in "$work/server.csr" -CA "$work/ca.pem" -CAkey "$work/ca.key" -days 90 \
-      -extfile <(echo "subjectAltName=DNS:$domain") -out "$c/fullchain.pem"
-  } >>"$log" 2>&1 || die "could not create the test certificate"
-  chmod 600 "$c/privkey.pem"
-}
-
 check_host() {
   local report failed
   report=$(SSL_CERT_FILE=$work/ca.pem "$work/peergate" check host --dir "$work/primary" || true)
@@ -108,7 +94,8 @@ step "render the primary and check the host"
 go build -o "$work/peergate" ./cmd/peergate
 CGO_ENABLED=0 go test -c -tags install -o "$work/api.test" ./internal/lab
 "$work/peergate" init --role primary --domain "$domain" --tls files --out "$work/primary" >>"$log" || die "init failed"
-make_certificate
+make_ca
+make_certificate "$work/primary/certs" "$domain"
 check_host
 
 step "start it and create the first admin"

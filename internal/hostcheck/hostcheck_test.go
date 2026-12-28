@@ -296,3 +296,34 @@ func TestParsers(t *testing.T) {
 		t.Errorf("tcp %v, udp %v", tcp, udp)
 	}
 }
+
+func TestRelayName(t *testing.T) {
+	const relay = "relay2.example.com"
+	dir := t.TempDir()
+	_, err := deploy.Init(deploy.Options{
+		Role: deploy.Standby, Domain: domain, Dir: dir, TLS: deploy.TLSFiles,
+		Relays: []string{"relay1.example.com", relay}, SecretsFile: filepath.Join(deployment(t, deploy.TLSFiles), deploy.SecretsName),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, certPEM, keyPEM := selfSigned(t, domain, now.AddDate(1, 0, 0))
+	write(t, certPEM, dir, deploy.CertDir, deploy.CertFile)
+	write(t, keyPEM, dir, deploy.CertDir, deploy.KeyFile)
+	s := goodHost()
+	results := Run(t.Context(), s, dir)
+	if r := find(t, results, "relay cert"); r.Level != Fail || !strings.Contains(r.Detail, relay) {
+		t.Errorf("certificate without the relay name: %+v", r)
+	}
+	if r := find(t, results, "relay domain"); r.Level != Pass {
+		t.Errorf("%+v", r)
+	}
+	s.Lookup = func(context.Context, string) ([]netip.Addr, error) { return addrs("203.0.113.99"), nil }
+	if r := find(t, Run(t.Context(), s, dir), "relay domain"); r.Level != Warn {
+		t.Errorf("another host: %+v", r)
+	}
+	s.Lookup = func(context.Context, string) ([]netip.Addr, error) { return nil, errors.New("no such host") }
+	if r := find(t, Run(t.Context(), s, dir), "relay domain"); r.Level != Warn || !strings.Contains(r.Detail, "does not resolve") {
+		t.Errorf("no record: %+v", r)
+	}
+}

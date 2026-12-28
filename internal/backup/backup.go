@@ -111,6 +111,7 @@ func Run(ctx context.Context, o Options) (State, error) {
 	st.File, st.Size, err = create(ctx, o, info, recipient, st.Started)
 	if err == nil {
 		// Only after a success: a failing backup must never cost an old one.
+		st.LastSuccess = st.Started
 		st.Removed, err = prune(o.Out, info.Domain, o.Keep, st.Started)
 		if err != nil {
 			err = fmt.Errorf("backup written, but removing old ones failed: %w", err)
@@ -270,7 +271,7 @@ func dockerCommand(ctx context.Context, stdin io.Reader, stdout io.Writer, args 
 	return nil
 }
 
-// State is the outcome of the last run. It is kept in the deployment directory
+// State is the outcome of the last backup or, on a standby, the last pull. It is kept in the deployment directory
 // for the console and for alerts.
 type State struct {
 	Started  time.Time `json:"started"`
@@ -279,7 +280,7 @@ type State struct {
 	Size     int64     `json:"size,omitempty"`
 	Removed  []string  `json:"removed,omitempty"`
 	Error    string    `json:"error,omitempty"`
-	// LastSuccess is when the newest good backup was started.
+	// LastSuccess is when the newest good backup was made.
 	LastSuccess time.Time `json:"last_success,omitzero"`
 }
 
@@ -297,10 +298,10 @@ func LoadState(dir string) (State, error) {
 }
 
 func saveState(dir string, st State) error {
-	if st.File != "" {
-		st.LastSuccess = st.Started
-	} else if old, err := LoadState(dir); err == nil {
-		st.LastSuccess = old.LastSuccess
+	if st.LastSuccess.IsZero() {
+		if old, err := LoadState(dir); err == nil {
+			st.LastSuccess = old.LastSuccess
+		}
 	}
 	data, err := json.MarshalIndent(st, "", "  ")
 	if err != nil {

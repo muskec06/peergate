@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"text/template"
 )
@@ -58,6 +59,10 @@ type Options struct {
 	TLS    TLSMode
 	// ACMEEmail is the contact address of the Let's Encrypt account (TLSACME only).
 	ACMEEmail string
+	// Relays are the DNS names of the relays on the primary and on the standby,
+	// in this order and the same for both servers. Without them NetBird uses the
+	// relay built into its server, which is lost together with it.
+	Relays []string
 	// SecretsFile is an existing secrets file to take over. A standby needs the
 	// one of the primary; a primary without one gets new secrets.
 	SecretsFile string
@@ -84,15 +89,35 @@ var domainPattern = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+
 // The address ends up in a Compose file, so only plain characters are allowed.
 var emailPattern = regexp.MustCompile(`^[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+\.[A-Za-z0-9-]+$`)
 
+func checkName(what, name string) error {
+	if _, err := netip.ParseAddr(name); err == nil {
+		return fmt.Errorf("%s must be a DNS name, not an IP address", what)
+	}
+	if len(name) > 253 || !domainPattern.MatchString(name) {
+		return fmt.Errorf("%s %q must be a lower-case DNS name such as netbird.example.com, without scheme, port or path", what, name)
+	}
+	return nil
+}
+
 func (o Options) validate() error {
 	if o.Role != Primary && o.Role != Standby {
 		return fmt.Errorf("role must be %s or %s, not %q", Primary, Standby, o.Role)
 	}
-	if _, err := netip.ParseAddr(o.Domain); err == nil {
-		return errors.New("domain must be a DNS name, not an IP address")
+	if err := checkName("domain", o.Domain); err != nil {
+		return err
 	}
-	if len(o.Domain) > 253 || !domainPattern.MatchString(o.Domain) {
-		return fmt.Errorf("domain %q must be a lower-case DNS name such as netbird.example.com, without scheme, port or path", o.Domain)
+	if len(o.Relays) != 0 {
+		if len(o.Relays) != 2 {
+			return errors.New("relays need two DNS names: the one of the primary and the one of the standby")
+		}
+		for _, name := range o.Relays {
+			if err := checkName("relay", name); err != nil {
+				return err
+			}
+		}
+		if o.Relays[0] == o.Relays[1] || slices.Contains(o.Relays, o.Domain) {
+			return errors.New("the domain and the two relays need three different DNS names")
+		}
 	}
 	switch o.TLS {
 	case TLSACME:
@@ -127,6 +152,8 @@ func render(o Options) (map[string][]byte, error) {
 		"ACMEEmail":  o.ACMEEmail,
 		"EdgeSubnet": edgeSubnet,
 		"ProxyIP":    proxyIP,
+		"Relays":     o.Relays,
+		"OwnRelay":   Info{Role: o.Role, Relays: o.Relays}.OwnRelay(),
 		"Versions": map[string]string{
 			"NetBird":   versions["NETBIRD_VERSION"],
 			"Dashboard": versions["DASHBOARD_VERSION"],

@@ -3,8 +3,24 @@
 server:
   listenAddress: ":80"
   exposedAddress: "https://{{.Domain}}:443"
+{{- if .Relays}}
+  # Relay and STUN run in containers of their own on both servers, so that they
+  # keep working without this one. The secret is NB_AUTH_SECRET.
+  stuns:
+{{- range .Relays}}
+    - uri: "stun:{{.}}:3478"
+      proto: "udp"
+{{- end}}
+  relays:
+    addresses:
+{{- range .Relays}}
+      - "rels://{{.}}:443"
+{{- end}}
+    credentialsTTL: "24h"
+{{- else}}
   stunPorts:
     - 3478
+{{- end}}
   healthcheckAddress: ":9000"
   logLevel: "info"
   logFile: "console"

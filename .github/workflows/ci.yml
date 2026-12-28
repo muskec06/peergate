@@ -55,3 +55,16 @@ jobs:
         run: |
           sudo ss -lntup
           tail -n 80 /tmp/install-test.log
+
+  failover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: scripts/failover-test.sh
+      - name: failover log
+        if: failure()
+        run: tail -n 80 /tmp/failover-test.log

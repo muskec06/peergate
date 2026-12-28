@@ -92,7 +92,13 @@ func Run(ctx context.Context, sys System, dir string) []Result {
 		return append(r, Result{"deployment", Fail, err.Error()})
 	}
 	r = append(r, Result{"deployment", Pass, fmt.Sprintf("%s for %s, TLS mode %s", info.Role, info.Domain, info.TLS)})
-	return append(r, sys.secrets(dir, info), sys.certificate(ctx, dir, info), sys.domain(ctx, info))
+	r = append(r, sys.secrets(dir, info), sys.certificate(ctx, dir, info, info.Domain), sys.domain(ctx, info))
+	if relay := info.OwnRelay(); relay != "" {
+		cert := sys.certificate(ctx, dir, info, relay)
+		cert.Name = "relay cert"
+		r = append(r, cert, sys.relayDomain(ctx, relay))
+	}
+	return r
 }
 
 func (s System) platform() Result {
@@ -218,7 +224,7 @@ func (s System) secrets(dir string, info deploy.Info) Result {
 	return Result{"secrets", Pass, "complete and private"}
 }
 
-func (s System) certificate(ctx context.Context, dir string, info deploy.Info) Result {
+func (s System) certificate(ctx context.Context, dir string, info deploy.Info, domain string) Result {
 	const name = "certificate"
 	var chain []*x509.Certificate
 	if info.TLS == deploy.TLSFiles {
@@ -240,7 +246,7 @@ func (s System) certificate(ctx context.Context, dir string, info deploy.Info) R
 		}
 	} else {
 		var err error
-		if chain, err = s.ServedCert(ctx, info.Domain); err != nil || len(chain) == 0 {
+		if chain, err = s.ServedCert(ctx, domain); err != nil || len(chain) == 0 {
 			return Result{name, Warn, "not checked: the deployment does not answer on port 443 yet"}
 		}
 	}
@@ -248,12 +254,12 @@ func (s System) certificate(ctx context.Context, dir string, info deploy.Info) R
 	leaf := chain[0]
 	left := leaf.NotAfter.Sub(s.Now())
 	expiry := "expires " + leaf.NotAfter.UTC().Format("2006-01-02 15:04 UTC")
-	if err := leaf.VerifyHostname(info.Domain); err != nil {
+	if err := leaf.VerifyHostname(domain); err != nil {
 		hint := ""
 		if info.TLS == deploy.TLSACME {
 			hint = " (no certificate from Let's Encrypt yet; see: docker compose logs traefik)"
 		}
-		return Result{name, Fail, "is not for " + info.Domain + hint}
+		return Result{name, Fail, "is not for " + domain + hint}
 	}
 	switch {
 	case left <= 0:
@@ -275,21 +281,45 @@ func (s System) certificate(ctx context.Context, dir string, info deploy.Info) R
 	return Result{name, Pass, expiry}
 }
 
-func (s System) domain(ctx context.Context, info deploy.Info) Result {
-	const name = "domain"
-	found, err := s.Lookup(ctx, info.Domain)
-	if err != nil || len(found) == 0 {
-		return Result{name, Warn, info.Domain + " does not resolve"}
+const wrongAddress = ", not an address of this host: fine behind provider NAT, otherwise fix the record (at Cloudflare it must be \"DNS only\", not proxied)"
+
+// resolve tells where a name leads; detail is empty if nowhere.
+func (s System) resolve(ctx context.Context, host string) (detail string, here bool, err error) {
+	found, lookupErr := s.Lookup(ctx, host)
+	if lookupErr != nil || len(found) == 0 {
+		return "", false, nil
 	}
 	var list []string
-	here := false
-	own, ownErr := s.Addresses()
+	own, err := s.Addresses()
 	for _, a := range found {
 		list = append(list, a.String())
 		here = here || slices.Contains(own, a)
 	}
-	detail := "resolves to " + strings.Join(list, ", ")
+	return "resolves to " + strings.Join(list, ", "), here, err
+}
+
+// relayDomain checks the name of this server's own relay, which leads here on
+// the standby as well.
+func (s System) relayDomain(ctx context.Context, relay string) Result {
+	const name = "relay domain"
+	detail, here, err := s.resolve(ctx, relay)
 	switch {
+	case detail == "":
+		return Result{name, Warn, relay + " does not resolve"}
+	case here:
+		return Result{name, Pass, detail + ", this host"}
+	case err != nil:
+		return Result{name, Warn, detail + "; own addresses unknown: " + err.Error()}
+	}
+	return Result{name, Warn, detail + wrongAddress}
+}
+
+func (s System) domain(ctx context.Context, info deploy.Info) Result {
+	const name = "domain"
+	detail, here, ownErr := s.resolve(ctx, info.Domain)
+	switch {
+	case detail == "":
+		return Result{name, Warn, info.Domain + " does not resolve"}
 	case here:
 		if info.Role == deploy.Standby {
 			return Result{name, Warn, detail + ", this host: clients use the standby"}
@@ -300,7 +330,7 @@ func (s System) domain(ctx context.Context, info deploy.Info) Result {
 	case ownErr != nil:
 		return Result{name, Warn, detail + "; own addresses unknown: " + ownErr.Error()}
 	}
-	return Result{name, Warn, detail + ", not an address of this host: fine behind provider NAT, otherwise fix the record (at Cloudflare it must be \"DNS only\", not proxied)"}
+	return Result{name, Warn, detail + wrongAddress}
 }
 
 // Failed reports whether any check failed.
