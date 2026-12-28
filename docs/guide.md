@@ -1,5 +1,7 @@
 # From an empty server to a reached device
 
+(Türkçe: [tr/kilavuz.md](tr/kilavuz.md))
+
 One server, one site, one person. It takes about an hour, most of it waiting for DNS
 and accounts. A second server for failover comes afterwards: the last section.
 
@@ -95,5 +97,6 @@ As root on the server:
 ## Then
 - The standby server: [deploy/install.md](deploy/install.md), "With a standby". Practise
   the change-over once while nobody depends on it: [deploy/failover.md](deploy/failover.md).
-- What to do if something is stolen: [security.md](security.md).
+- What to do if something breaks: [emergencies.md](emergencies.md); if something is stolen:
+  [security.md](security.md).
 - Certificates and the checklist for the host: [deploy/hardening.md](deploy/hardening.md).
