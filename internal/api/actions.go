@@ -107,7 +107,7 @@ func (s *Server) confirm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u, address := userOf(r), clientAddress(r)
-	if !s.mayTry(w, u.Name, address) {
+	if !s.mayTry(w, confirmLimit(u.Name)) {
 		return
 	}
 	err = s.store.Confirm(r.Context(), cookie.Value, in.Password)
@@ -119,7 +119,7 @@ func (s *Server) confirm(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		failure = "wrong password"
 	} else {
-		s.logins.succeeded(u.Name, address)
+		s.logins.succeeded(confirmLimit(u.Name))
 	}
 	if err := audit.Record(r.Context(), s.store, u.Name, "confirm", address, failure); err != nil {
 		s.broken(w, r, err)
@@ -259,7 +259,7 @@ func (s *Server) revokeKey(w http.ResponseWriter, r *http.Request) {
 }
 
 // gatewayScript answers the script for a site. It changes nothing and has no
-// secret in it; only operators need it.
+// secret in it, so it does not ask for the password.
 func (s *Server) gatewayScript(w http.ResponseWriter, r *http.Request) {
 	if s.actions.Plan == "" || s.actions.Server == "" {
 		s.fail(w, http.StatusNotFound, codeNotFound, "peergate does not know the network plan")
@@ -282,6 +282,10 @@ func (s *Server) gatewayScript(w http.ResponseWriter, r *http.Request) {
 	}
 	script, err := enroll.GatewayScript(p, site, s.actions.Server)
 	if err != nil {
+		s.broken(w, r, err)
+		return
+	}
+	if err := audit.Record(r.Context(), s.store, userOf(r).Name, "gateway.script", site, ""); err != nil {
 		s.broken(w, r, err)
 		return
 	}

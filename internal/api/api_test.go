@@ -201,22 +201,22 @@ func TestLimiter(t *testing.T) {
 	now := time.Now()
 	l.now = func() time.Time { return now }
 	for i := range failsPerAddress {
-		if l.try(fmt.Sprint("user", i), "a") > 0 {
+		if l.try(limits(fmt.Sprint("user", i), "a")) > 0 {
 			t.Fatalf("attempt %d refused", i)
 		}
 	}
-	if l.try("other", "a") == 0 || l.try("other", "b") > 0 {
+	if l.try(limits("other", "a")) == 0 || l.try(limits("other", "b")) > 0 {
 		t.Error("an address must be limited over all names, and only that address")
 	}
 	for range 3 * failsPerPair {
-		if l.try("good", "c") > 0 {
+		if l.try(limits("good", "c")) > 0 {
 			t.Fatal("successful logins count as failures")
 		}
-		l.succeeded("good", "c")
+		l.succeeded(limits("good", "c"))
 	}
 	for i := range 2 * maxLimiterKeys {
 		now = now.Add(time.Millisecond)
-		l.try(fmt.Sprint("flood", i), fmt.Sprint("address", i))
+		l.try(limits(fmt.Sprint("flood", i), fmt.Sprint("address", i)))
 	}
 	if len(l.fails) > maxLimiterKeys {
 		t.Errorf("%d keys", len(l.fails))
@@ -228,16 +228,16 @@ func TestAFloodDoesNotLiftABlock(t *testing.T) {
 	now := time.Now()
 	l.now = func() time.Time { return now }
 	for range failsPerPair {
-		l.try("ayse", "a")
+		l.try(limits("ayse", "a"))
 	}
 	for i := range 2 * maxLimiterKeys {
 		now = now.Add(time.Millisecond)
-		l.try(fmt.Sprint("flood", i), fmt.Sprint("address", i))
+		l.try(limits(fmt.Sprint("flood", i), fmt.Sprint("address", i)))
 	}
-	if l.try("ayse", "a") == 0 {
+	if l.try(limits("ayse", "a")) == 0 {
 		t.Error("the block is gone")
 	}
-	if l.try("ayse", "b") > 0 {
+	if l.try(limits("ayse", "b")) > 0 {
 		t.Error("the user is locked out everywhere")
 	}
 }

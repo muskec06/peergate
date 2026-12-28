@@ -37,8 +37,8 @@ Each of these is offered to operators only, and only if its option is set:
 - The action token belongs to a second service user, with the role **Admin**: NetBird
   0.86.0 lets no smaller role make keys. Whoever reads this file controls the whole
   network. Leave the option out if keys made with `peergate key` are enough.
-- Before an action the console asks for the password, if it was typed more than 15
-  minutes ago. Every action is in the audit log with the name of the operator.
+- Before a change the console asks for the password, if it was typed more than 15
+  minutes ago; the script changes nothing and has no secret, so it does not ask. Every action is in the audit log with the name of the operator.
 - A key is shown once. It is neither in the database nor in a log.
 - A backup from the console removes no old ones; the timer does that.
 - Failover and drills are not in the console on purpose (D-006).
@@ -71,8 +71,8 @@ and then http://localhost:8480 in the browser.
 - Everything is in `/var/lib/peergate/peergate.db` (SQLite): users, sessions, the
   audit log and 90 days of connection history. Nothing in it is needed for NetBird.
 - `peergate user disable <name>` locks somebody out at once.
-- After 10 failed logins a name has to wait for 15 minutes; a restart of peergate
-  ends the wait.
+- After 100 failed logins within 15 minutes a name has to wait; a restart of peergate
+  ends the wait. Sessions that are open go on. A user has at most 20 of them.
 - You are logged out after 12 hours without a click, and after 7 days in any case.
 - The console only answers as `localhost` or `127.0.0.1`. Browsers send its cookie to
   other services on localhost as well, so do not open unknown ones meanwhile.

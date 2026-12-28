@@ -30,6 +30,8 @@ peergate alert test /etc/peergate/alerts.yaml
 - A critical problem that is still open is told again once a day.
 - If a message cannot be sent, peergate tries again after 1, 2, 4 … minutes, at most an
   hour, and the console lists the channel as a problem.
+- A warning that becomes critical is told again at once. If only some addresses of an
+  e-mail are refused, the others get it, and the console names the refused ones.
 - After a restart nothing is told twice. If peergate is killed in the moment between
   sending and noting it, one message may come again.
 
@@ -48,4 +50,4 @@ HMAC-SHA256 of `<unix time>.<body>`. Compare it, and refuse old times.
 ## If peergate itself is gone
 Then nobody sends an alert. Use a service that expects a call at least every few minutes
 and complains if it stays away; peergate calls the address in `heartbeat_file` at every
-round. That service should not run on the same server.
+round, as long as problems can be noted and at least one channel works. That service should not run on the same server.

@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
+	"sync/atomic"
 	"time"
 
 	"github.com/muskec06/peergate/internal/inventory"
@@ -90,9 +91,14 @@ type Checker struct {
 	MaxAge time.Duration
 	Log    *slog.Logger
 
+	saved atomic.Int64 // Unix time of the last round that was saved
+
 	now  func() time.Time
 	free func(dir string) (float64, error)
 }
+
+// Saved returns when problems were last looked for and noted, zero for never.
+func (c *Checker) Saved() time.Time { return time.Unix(c.saved.Load(), 0) }
 
 // Run looks at every interval until ctx ends.
 func (c *Checker) Run(ctx context.Context, interval time.Duration) {
@@ -159,7 +165,12 @@ func (c *Checker) Look(ctx context.Context) error {
 			}
 		}
 	}
-	return c.Keeper.SaveFindings(ctx, now().UTC(), c.Delay, looked, found)
+	at := now().UTC()
+	err := c.Keeper.SaveFindings(ctx, at, c.Delay, looked, found)
+	if err == nil {
+		c.saved.Store(at.Unix())
+	}
+	return err
 }
 
 func network(s *inventory.Snapshot) []Finding {

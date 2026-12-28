@@ -46,6 +46,15 @@ func TestAlerts(t *testing.T) {
 	see(32, down, late)
 	see(33, late) // over before anybody was told
 	expect(tell("email", 33), [3]int{})
+	low := health.Finding{Source: "network", Code: "disk_low", Severity: health.Warning}
+	see(40, late, low)
+	expect(tell("email", 40), [3]int{1, 0, 0})
+	low.Severity = health.Critical
+	see(41, late, low)
+	expect(tell("email", 41), [3]int{0, 0, 1}) // it has become worse
+	expect(tell("email", 42), [3]int{})
+	see(43, late)
+	expect(tell("email", 43), [3]int{0, 1, 0})
 	see(24*200, late) // old problems and what was told about them are forgotten
 	var left int
 	must(t, s.db.QueryRowContext(t.Context(), "SELECT count(*) FROM alerts").Scan(&left))

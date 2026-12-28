@@ -102,12 +102,15 @@ func (m *memory) AlertsSent(context.Context, string, Message) error {
 }
 
 type fakeChannel struct {
+	mu    sync.Mutex
 	tries []time.Time
 	err   error
 }
 
 func (c *fakeChannel) Name() string { return "fake" }
 func (c *fakeChannel) Send(context.Context, Message) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	c.tries = append(c.tries, time.Now())
 	return c.err
 }
@@ -122,6 +125,7 @@ func TestSenderRetries(t *testing.T) {
 		go s.Run(ctx, 10*time.Second)
 		time.Sleep(10 * time.Minute)
 		synctest.Wait()
+		c.mu.Lock()
 		var at []time.Duration
 		for _, x := range c.tries {
 			at = append(at, x.Sub(began))
@@ -132,10 +136,16 @@ func TestSenderRetries(t *testing.T) {
 		if !reflect.DeepEqual(s.Failing(), map[string]string{"fake": "refused"}) || k.sent != 0 {
 			t.Errorf("failing %v, sent %d", s.Failing(), k.sent)
 		}
+		if s.alive() {
+			t.Error("the heartbeat goes on although nobody is reached")
+		}
 		c.err = nil
+		c.mu.Unlock()
 		time.Sleep(6 * time.Minute)
 		synctest.Wait()
-		if len(s.Failing()) != 0 || k.sent != 1 || len(c.tries) != 5 {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		if len(s.Failing()) != 0 || k.sent != 1 || len(c.tries) != 5 || !s.alive() {
 			t.Errorf("failing %v, sent %d, tries %d", s.Failing(), k.sent, len(c.tries))
 		}
 		cancel()
@@ -171,6 +181,11 @@ func TestWebhook(t *testing.T) {
 	}
 	if len(got.Opened) != 1 || got.Opened[0].Object != "konya" || got.Closed == nil || !strings.HasPrefix(got.Text, "peergate: new problems: 1") {
 		t.Errorf("got %+v", got)
+	}
+	bad := down
+	bad.Name = "<!channel> [x](https://evil.example)"
+	if err := w.Send(t.Context(), Message{Time: begin, Opened: []health.Problem{bad}}); err != nil || strings.ContainsAny(got.Text, "<>") || strings.Contains(got.Text, "[x]") || strings.Contains(got.Text, "https://") || got.Opened[0].Name != bad.Name {
+		t.Errorf("%q, %v", got.Text, err)
 	}
 	for _, status = range []int{http.StatusFound, http.StatusInternalServerError} {
 		if err := w.Send(t.Context(), Message{Test: true}); err == nil {
@@ -237,6 +252,8 @@ func mailServer(t *testing.T, cert tls.Certificate, offerTLS bool) (address stri
 			case line == "QUIT":
 				say("221 bye")
 				return
+			case strings.HasPrefix(line, "RCPT TO:<gone"):
+				say("550 no such mailbox")
 			default:
 				say("250 ok")
 			}
@@ -277,6 +294,21 @@ func TestEmail(t *testing.T) {
 	if err != nil || !strings.Contains(string(text), "Konya: Sahaya erişilemiyor") {
 		t.Errorf("text %q, %v", text, err)
 	}
+
+	address, said = mailServer(t, web.TLS.Certificates[0], true)
+	some := channel(address)
+	some.to = []*mail.Address{{Address: "gone@example.com"}, {Address: "b@example.com"}}
+	var refused *RefusedError
+	if err := some.Send(t.Context(), Message{Test: true}); !errors.As(err, &refused) || !strings.Contains(err.Error(), "gone@example.com") || !slices.Contains(said(), "DATA") {
+		t.Errorf("one of two mailboxes is gone: %v", err)
+	}
+	address, said = mailServer(t, web.TLS.Certificates[0], true)
+	some = channel(address)
+	some.to = []*mail.Address{{Address: "gone@example.com"}}
+	if err := some.Send(t.Context(), Message{Test: true}); err == nil || errors.As(err, &refused) {
+		t.Errorf("the only mailbox is gone: %v", err)
+	}
+	said()
 
 	address, said = mailServer(t, web.TLS.Certificates[0], false)
 	if err := channel(address).Send(t.Context(), Message{Test: true}); err == nil {

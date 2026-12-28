@@ -182,6 +182,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	}
 	if sender != nil {
 		checker.Alerts = sender
+		sender.Alive = func() bool { return time.Since(checker.Saved()) < 2**interval+time.Minute }
 		running.Go(func() { sender.Run(watching, *interval) })
 	}
 	if traffic != nil {

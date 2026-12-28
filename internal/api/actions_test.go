@@ -213,3 +213,26 @@ func TestBackupNow(t *testing.T) {
 		t.Errorf("audit log %+v, %v", entries, err)
 	}
 }
+
+// Everybody who comes through an SSH tunnel has the same address.
+func TestTunnelCannotLockOut(t *testing.T) {
+	if l := limits("operator", "127.0.0.1"); len(l) != 1 || l["name operator"] != failsPerName {
+		t.Errorf("limits on loopback: %v", l)
+	}
+	s, _ := newActing(t)
+	operator := login(t, s, "operator")
+	for range failsPerPair {
+		s.do(call{method: "POST", path: "/api/v1/login", body: credentials("operator", "wrong")})
+	}
+	if resp := s.do(call{method: "POST", path: "/api/v1/confirm", body: `{"password":"` + password + `"}`, cookie: operator}); resp.StatusCode != 204 {
+		t.Errorf("failed logins block an open session: %d", resp.StatusCode)
+	}
+}
+
+func TestGoodLoginsAreLimited(t *testing.T) {
+	s := newServer(t)
+	s.logins.fails["good viewer"] = slices.Repeat([]time.Time{time.Now()}, loginsPerName)
+	if resp := s.do(call{method: "POST", path: "/api/v1/login", body: credentials("viewer", password)}); resp.StatusCode != 429 || len(resp.Cookies()) > 0 {
+		t.Errorf("%d %v", resp.StatusCode, resp.Cookies())
+	}
+}

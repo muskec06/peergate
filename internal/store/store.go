@@ -111,6 +111,9 @@ var migrations = []string{
 
 	// When the password was typed for the last time.
 	`ALTER TABLE sessions ADD COLUMN confirmed INTEGER NOT NULL DEFAULT 0;`,
+
+	// What was told: a warning that became critical is told again.
+	`ALTER TABLE alerts ADD COLUMN severity TEXT NOT NULL DEFAULT '';`,
 }
 
 // Open opens the database, creates it if needed and updates its schema.

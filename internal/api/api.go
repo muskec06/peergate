@@ -178,11 +178,11 @@ func (s *Server) toJSON(u store.User) userJSON {
 }
 
 // mayTry answers the request if there were too many wrong passwords.
-func (s *Server) mayTry(w http.ResponseWriter, name, address string) bool {
-	wait := s.logins.try(name, address)
+func (s *Server) mayTry(w http.ResponseWriter, limits map[string]int) bool {
+	wait := s.logins.try(limits)
 	if wait > 0 {
 		w.Header().Set("Retry-After", strconv.Itoa(int(wait/time.Second)+1))
-		s.fail(w, http.StatusTooManyRequests, codeTooMany, "too many failed logins; wait")
+		s.fail(w, http.StatusTooManyRequests, codeTooMany, "too many logins; wait")
 	}
 	return wait <= 0
 }
@@ -202,7 +202,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	// Anything may be typed as name; it goes into the log and the limiter.
 	in.Name = short(strings.ToLower(strings.TrimSpace(in.Name)))
 	address := clientAddress(r)
-	if !s.mayTry(w, in.Name, address) {
+	if !s.mayTry(w, limits(in.Name, address)) {
 		return
 	}
 	u, token, err := s.store.Login(r.Context(), in.Name, in.Password)
@@ -216,7 +216,14 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		failure = err.Error()
 	} else {
-		s.logins.succeeded(in.Name, address)
+		s.logins.succeeded(limits(in.Name, address))
+		// Checked only with the right password: nobody else can use this up.
+		if !s.mayTry(w, goodLimit(in.Name)) {
+			if err := s.store.Logout(r.Context(), token); err != nil {
+				s.log.Error("a session was not ended", "error", err)
+			}
+			return
+		}
 	}
 	if err := audit.Record(r.Context(), s.store, actor, "login", address, failure); err != nil {
 		s.broken(w, r, err)

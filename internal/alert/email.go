@@ -64,10 +64,15 @@ func (e *email) Send(ctx context.Context, m Message) error {
 	if err := c.Mail(e.from.Address); err != nil {
 		return err
 	}
+	// One closed mailbox must not keep the message from all others.
+	var refused []error
 	for _, to := range e.to {
 		if err := c.Rcpt(to.Address); err != nil {
-			return fmt.Errorf("%s: %w", to.Address, err)
+			refused = append(refused, fmt.Errorf("%s: %w", to.Address, err))
 		}
+	}
+	if len(refused) == len(e.to) {
+		return errors.Join(refused...)
 	}
 	w, err := c.Data()
 	if err != nil {
@@ -80,6 +85,9 @@ func (e *email) Send(ctx context.Context, m Message) error {
 		return err
 	}
 	c.Quit() // the message is accepted already
+	if len(refused) > 0 {
+		return &RefusedError{errors.Join(refused...)}
+	}
 	return nil
 }
 

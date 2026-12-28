@@ -12,7 +12,9 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/muskec06/peergate/internal/health"
@@ -60,8 +62,22 @@ func items(problems []health.Problem) []item {
 	return out
 }
 
+// noMarkup takes away what chat services make links and mentions of. The owner
+// of a device may choose its name.
+var noMarkup = strings.NewReplacer("<", "‹", ">", "›", "&", "+", "@", "(at)", "[", "(", "]", ")", "://", ": ", "`", "'")
+
+func plain(problems []health.Problem) []health.Problem {
+	out := slices.Clone(problems)
+	for i := range out {
+		out[i].Name = noMarkup.Replace(out[i].Name)
+	}
+	return out
+}
+
 func (w *webhook) Send(ctx context.Context, m Message) error {
-	subject, text := w.texts.write(w.label, m)
+	shown := m
+	shown.Opened, shown.Closed, shown.Reminded = plain(m.Opened), plain(m.Closed), plain(m.Reminded)
+	subject, text := w.texts.write(w.label, shown)
 	data, err := json.Marshal(body{subject + "\n\n" + text, m.Time, w.label, m.Test, items(m.Opened), items(m.Closed), items(m.Reminded)})
 	if err != nil {
 		return err

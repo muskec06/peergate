@@ -108,7 +108,13 @@ if ! joined notebook-admin; then
 fi
 for person in "engineer engineers" "admin admins"; do
   read -r notebook role <<<"$person"
-  joined "notebook-$notebook" && continue
+  if joined "notebook-$notebook"; then
+    # From an earlier run; plan-test.sh may have changed who is in the group since.
+    id=$(api GET "$nb/peers" | jq -r --arg n "notebook-$notebook" '[.[] | select(.name == $n)][0].id')
+    group=$(api GET "$nb/groups" | jq -c --arg n "pg/role/$role" '[.[] | select(.name == $n)][0]')
+    api PUT "$nb/groups/$(jq -r .id <<<"$group")" "$(jq -c --arg p "$id" '{name, peers: [$p]}' <<<"$group")" >>"$log"
+    continue
+  fi
   key role "$role"
   join "notebook-$notebook" "$k" || die "notebook-$notebook cannot join"
 done

@@ -178,6 +178,9 @@ func scanUser(scan func(...any) error, more ...any) (User, error) {
 	return u, err
 }
 
+// sessionsPerUser is how many places one user can be logged in at.
+const sessionsPerUser = 20
+
 // noUser is compared for unknown names, so that they take as long as known ones.
 var noUser = hashPassword(rand.Text())
 
@@ -212,7 +215,9 @@ func (s *Store) Login(ctx context.Context, name, password string) (User, string,
 		if n, err := res.RowsAffected(); err != nil || n == 0 {
 			return errors.Join(ErrLogin, err)
 		}
-		return nil
+		_, err = tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?1 AND hash NOT IN
+			(SELECT hash FROM sessions WHERE user_id = ?1 ORDER BY hash = ?2 DESC, used DESC LIMIT ?3)`, u.ID, hashToken(token), sessionsPerUser)
+		return err
 	})
 	if err != nil {
 		return User{}, "", err
