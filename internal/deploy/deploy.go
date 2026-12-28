@@ -41,7 +41,8 @@ const (
 )
 
 const (
-	edgeSubnet = "172.30.0.0/24"
+	// EdgeSubnet is the Docker network of a server; the network plan avoids it.
+	EdgeSubnet = "172.30.0.0/24"
 	proxyIP    = "172.30.0.10"
 )
 
@@ -154,7 +155,7 @@ func render(o Options, active bool) (map[string][]byte, error) {
 		"TLS":        string(o.TLS),
 		"ACME":       o.TLS == TLSACME,
 		"ACMEEmail":  o.ACMEEmail,
-		"EdgeSubnet": edgeSubnet,
+		"EdgeSubnet": EdgeSubnet,
 		"ProxyIP":    proxyIP,
 		"Active":     active,
 		"Relays":     o.Relays,
