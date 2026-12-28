@@ -12,8 +12,13 @@ domain=netbird.test
 url=https://$domain
 . internal/deploy/versions.env
 
-server() { docker compose -p peergate-install-test --project-directory "$work/primary" "$@"; }
-standby() { docker compose -p peergate-install-standby --project-directory "$work/standby" "$@"; }
+# deployment PROJECT DIR ARGS...
+deployment() {
+  TEST_BIND_IP=${bind_ip:-127.0.0.1} docker compose -p "$1" --project-directory "$2" --env-file "$2/.env" \
+    -f "$2/docker-compose.yml" -f deploy/install-test/ports.yml "${@:3}"
+}
+server() { deployment peergate-install-test "$work/primary" "$@"; }
+standby() { deployment peergate-install-standby "$work/standby" "$@"; }
 clients() {
   NETBIRD_VERSION=$NETBIRD_VERSION TEST_DOMAIN=$domain TEST_CA=$work/ca.pem SETUP_KEY=${SETUP_KEY:-} \
     docker compose -f deploy/install-test/clients.yml "$@"
@@ -29,7 +34,6 @@ die() {
   exit 1
 }
 . scripts/lib.sh
-CURL_OPTS=(--cacert "$work/ca.pem" --resolve "$domain:443:127.0.0.1")
 
 cleanup() {
   # Compose needs the rendered files; without them nothing was started.
@@ -61,6 +65,9 @@ check_host() {
   failed=$(grep '^fail' <<<"$report" || true)
   # The cloud session's kernel has no IPv6; only the dashboard needs it.
   [ -e /proc/net/if_inet6 ] || failed=$(grep -v '^fail  ipv6' <<<"$failed" || true)
+  # A listener on a loopback address is in the way of a real deployment, but not
+  # of this test, see deploy/install-test/ports.yml.
+  failed=$(grep -v '^fail  port .* on 127\.' <<<"$failed" || true)
   [ -z "$failed" ] || die "check host: $failed"
   grep -q '^pass  certificate' <<<"$report" || die "check host did not accept the certificate"
 }
@@ -82,14 +89,17 @@ wait_clients() {
   wait_for 120 netbird-server "both clients to be connected to management" managed
 }
 
-# IDs of all peers; enrolling again would change them.
-peer_ids() { api GET "$url/api/peers" | jq -c 'map(.id) | sort'; }
+# IDs and addresses of all peers; enrolling again would change them.
+peer_ids() { api GET "$url/api/peers" | jq -c 'map([.id, .ip]) | sort'; }
 
 : >"$log"
 for tool in docker curl jq openssl go; do
   command -v "$tool" >/dev/null || die "$tool is required"
 done
 docker info >>"$log" 2>&1 || die "the Docker daemon is not reachable"
+# The address of this host that containers know as host-gateway.
+bind_ip=$(docker network inspect bridge --format '{{(index .IPAM.Config 0).Gateway}}')
+CURL_OPTS=(--cacert "$work/ca.pem" --resolve "$domain:443:$bind_ip")
 cleanup # leftovers of an interrupted run
 trap cleanup EXIT
 mkdir -p "$work"
@@ -132,7 +142,8 @@ step "back up the running server"
 recipient=$(grep -o 'age1[a-z0-9]*' "$work/keygen.txt")
 "$work/peergate" backup --project peergate-install-test --dir "$work/primary" --out "$work/backups" \
   --recipient "$recipient" >>"$log" 2>&1 || die "backup failed"
-INSTALL_BACKUP=$(ls "$work"/backups/*.tar.age) INSTALL_BACKUP_KEY=$work/backup.key \
+backup=$(ls "$work"/backups/*.tar.age)
+INSTALL_BACKUP=$backup INSTALL_BACKUP_KEY=$work/backup.key \
   "$work/api.test" -test.v -test.run TestInstalledBackup >>"$log" 2>&1 || die "the backup is not usable"
 
 step "remove the containers, keep the volumes, start again"
@@ -143,6 +154,25 @@ wait_for 90 netbird-server "the API after the restart" api GET "$url/api/groups"
 wait_clients
 [ "$(peer_ids)" = "$before" ] || die "the peers changed"
 api_test || die "API tests after the restart"
+
+step "destroy everything and restore the backup"
+restore() { "$work/peergate" restore --project peergate-install-test --file "$backup" --key "$work/backup.key" "$@" >>"$log" 2>&1; }
+restore --verify || die "restore --verify"
+[ -z "$(docker ps -aq --filter label=peergate.verify)" ] || die "restore --verify left a container"
+if restore --out "$work/primary"; then die "a restore replaced a running deployment"; fi
+[ "$(peer_ids)" = "$before" ] || die "the refused restore changed something"
+server down -v >>"$log" 2>&1 || die "down failed"
+mv "$work/primary" "$work/destroyed"
+restore --out "$work/primary" || die "restore"
+[ "$(server ps --services --status running)" = "" ] || die "the restore left something running"
+server up -d >>"$log" 2>&1 || die "the restored server did not start"
+wait_for 90 netbird-server "the API after the restore" api GET "$url/api/groups"
+wait_clients
+[ "$(peer_ids)" = "$before" ] || die "the peers changed"
+api_test || die "API tests after the restore"
+restore --out "$work/primary" --replace "$domain" || die "restore --replace"
+ls -d "$work"/primary.replaced-* >>"$log" || die "the replaced files are gone"
+[ "$(server ps --services --status running)" = "" ] || die "restore --replace left something running"
 
 step "a standby does not start NetBird by itself"
 clients down >>"$log" 2>&1

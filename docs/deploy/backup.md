@@ -1,4 +1,4 @@
-# Backup
+# Backup and restore
 
 A backup is one encrypted file with everything needed to rebuild the server: the
 three NetBird databases, the NetBird data volume, the rendered files, `.env` and
@@ -32,6 +32,44 @@ with it anyone can read all of them. The servers get only the public key
   deployment directory. It needs about as much free space as the databases.
 - The files must also leave the server; copying them to the standby is Phase 2
   step 03.
+
+## Checking a backup
+
+    peergate restore --file <backup> --key peergate-backup.key --verify
+
+Checks every checksum and loads the databases into a temporary PostgreSQL
+container without network, which is removed again. Do it on your own computer
+(it needs Docker), so that the private key never gets to a server, and do it
+regularly: only a backup that was loaded once is known to work.
+
+## Restoring a server
+
+Needed: a host that passes `peergate check host`, the backup and the private key.
+
+1. Make sure the old server is off or cannot be reached any more. Two servers for
+   the same domain corrupt the network state.
+2. Copy the backup and the key to the new server.
+3. `peergate restore --file <backup> --key peergate-backup.key --out /opt/peergate`
+4. Delete the key from the server.
+5. `peergate check host --dir /opt/peergate`
+6. In `/opt/peergate`: `docker compose up -d`
+7. Point the DNS record of the domain to the new server. The devices reconnect by
+   themselves with their old addresses; nobody enrolls again.
+
+What was changed after the backup is lost: devices enrolled since then must enroll
+again, and policies changed since then must be changed again.
+
+If there is a deployment already, the restore refuses and says what it found. With
+`--replace <domain of that deployment>` it first proves in a temporary container
+that the backup works, then deletes the old containers and databases and moves the
+old files to `<dir>.replaced-<time>`. That directory holds secrets; delete it when
+it is no longer needed. A restore that fails in the middle removes what it made.
+
+The restore uses the image versions of the backup and says so if this peergate
+would deploy others.
+
+Restore only backups from your own servers: the encryption hides the content, but
+does not prove who made the file.
 
 ## Every six hours with systemd
 

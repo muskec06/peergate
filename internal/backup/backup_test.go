@@ -25,7 +25,7 @@ var start = time.Date(2027, 1, 15, 3, 0, 0, 0, time.UTC)
 // fakeDocker answers like a running deployment. fail names a database whose
 // dump breaks off in the middle.
 func fakeDocker(fail string) Docker {
-	return func(_ context.Context, w io.Writer, args ...string) error {
+	return func(_ context.Context, _ io.Reader, w io.Writer, args ...string) error {
 		switch line := strings.Join(args, " "); {
 		case args[0] == "ps" && strings.Contains(line, "service=postgres"):
 			io.WriteString(w, "p1 postgres:17\n")
@@ -158,7 +158,7 @@ func TestFailedRunLeavesNothing(t *testing.T) {
 	if saved, err := LoadState(o.Dir); err != nil || saved.Error == "" || !saved.LastSuccess.Equal(start) {
 		t.Errorf("state %+v, err %v", saved, err)
 	}
-	o.Docker = func(context.Context, io.Writer, ...string) error { return nil } // no container
+	o.Docker = func(context.Context, io.Reader, io.Writer, ...string) error { return nil } // no container
 	if _, err := Run(t.Context(), o); err == nil || !strings.Contains(err.Error(), "running container") {
 		t.Errorf("stopped server: err = %v", err)
 	}

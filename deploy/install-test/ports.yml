@@ -1,0 +1,11 @@
+# Used by scripts/install-test.sh on top of the rendered file: publishes the
+# ports on one address instead of all. Some GitHub runners have a program of
+# their own on 127.0.0.2:443, which a listener on all addresses collides with.
+services:
+  traefik:
+    ports: !override
+      - "${TEST_BIND_IP}:80:80"
+      - "${TEST_BIND_IP}:443:443"
+  netbird-server:
+    ports: !override
+      - "${TEST_BIND_IP}:3478:3478/udp"

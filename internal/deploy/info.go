@@ -51,7 +51,7 @@ func CheckSecretsFile(dir string, mode TLSMode) error {
 // slash-separated relative paths: the rendered files, the secrets and the
 // user's certificate, if there is one.
 func Files(dir string) ([]string, error) {
-	files := append([]string{SecretsName}, fileOrder...)
+	files := RequiredFiles()
 	for _, name := range files {
 		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
 			return nil, err
@@ -65,4 +65,33 @@ func Files(dir string) ([]string, error) {
 		}
 	}
 	return files, nil
+}
+
+// RequiredFiles lists the files every deployment directory has.
+func RequiredFiles() []string { return append([]string{SecretsName}, fileOrder...) }
+
+// WriteFile writes one of the files listed by Files into dir, with the mode it
+// has in a deployment made by Init.
+func WriteFile(dir, name string, data []byte) error {
+	mode := fs.FileMode(0o644)
+	if name == SecretsName || name == CertDir+"/"+KeyFile {
+		mode = 0o600
+	}
+	path := filepath.Join(dir, filepath.FromSlash(name))
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	return writeFile(path, data, mode)
+}
+
+// Images returns the images this version of peergate deploys, by service.
+func Images() map[string]string {
+	v, err := parseEnv(versionsEnv)
+	if err != nil {
+		panic(err) // embedded and covered by tests
+	}
+	return map[string]string{
+		"netbird-server": "netbirdio/netbird-server:" + v["NETBIRD_VERSION"],
+		"postgres":       "postgres:" + v["POSTGRES_VERSION"],
+	}
 }

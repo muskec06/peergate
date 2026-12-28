@@ -53,8 +53,9 @@ type Options struct {
 	Now    func() time.Time // nil means time.Now
 }
 
-// Docker runs a docker command and writes its output to stdout.
-type Docker func(ctx context.Context, stdout io.Writer, args ...string) error
+// Docker runs a docker command with stdin, which may be nil, and writes its
+// output to stdout.
+type Docker func(ctx context.Context, stdin io.Reader, stdout io.Writer, args ...string) error
 
 // Manifest is the first entry of a backup.
 type Manifest struct {
@@ -159,7 +160,7 @@ func create(ctx context.Context, o Options, info deploy.Info, recipient age.Reci
 	}
 	for _, db := range databases {
 		err := add(dumpName(db), func(w io.Writer) error {
-			return o.Docker(ctx, w, "exec", postgres, "pg_dump", "--username=netbird", "--format=custom", db)
+			return o.Docker(ctx, nil, w, "exec", postgres, "pg_dump", "--username=netbird", "--format=custom", db)
 		})
 		if err != nil {
 			return "", 0, err
@@ -169,7 +170,7 @@ func create(ctx context.Context, o Options, info deploy.Info, recipient age.Reci
 		}
 	}
 	err = add(volumeName, func(w io.Writer) error {
-		return o.Docker(ctx, w, "cp", server+":/var/lib/netbird", "-")
+		return o.Docker(ctx, nil, w, "cp", server+":/var/lib/netbird", "-")
 	})
 	if err != nil {
 		return "", 0, err
@@ -210,7 +211,7 @@ func removeLeftovers(dir, pattern string) {
 // container returns the ID of a running service and notes its image.
 func (o Options) container(ctx context.Context, service string, images map[string]string) (string, error) {
 	var out strings.Builder
-	err := o.Docker(ctx, &out, "ps", "--format", "{{.ID}} {{.Image}}",
+	err := o.Docker(ctx, nil, &out, "ps", "--format", "{{.ID}} {{.Image}}",
 		"--filter", "label=com.docker.compose.project="+o.Project,
 		"--filter", "label=com.docker.compose.service="+service,
 		"--filter", "label=com.docker.compose.oneoff=False")
@@ -256,10 +257,10 @@ func checkDump(path string) error {
 	return nil
 }
 
-func dockerCommand(ctx context.Context, stdout io.Writer, args ...string) error {
+func dockerCommand(ctx context.Context, stdin io.Reader, stdout io.Writer, args ...string) error {
 	cmd := exec.CommandContext(ctx, "docker", args...)
 	var stderr strings.Builder
-	cmd.Stdout, cmd.Stderr = stdout, &stderr
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, stdout, &stderr
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()
