@@ -1,0 +1,38 @@
+# The network plan of an example organization. Check it with:
+#   peergate plan check examples/plan
+version: 1
+name: Example Energy
+
+# The addresses NetBird gives to devices.
+overlay: 100.92.0.0/16
+
+# Sites often have the same LAN. Each then gets a range from this pool, under
+# which the others see it.
+virtual_pool: 10.200.0.0/16
+
+roles:
+  admins:
+    description: Network administrators
+  engineers:
+    description: Field engineers with a notebook
+  monitoring:
+    description: Servers that read out the plants
+
+access:
+  admins-everywhere:
+    description: Administrators reach every site, its gateways and all roles
+    from: [admins]
+    to: ["site:*", "gateway:*", role:engineers, role:monitoring]
+    protocol: all
+  engineers-solar:
+    description: Web interfaces at the solar plants
+    from: [engineers]
+    to: [tag:solar]
+    protocol: tcp
+    ports: [80, 443, 8000-8010]
+  read-inverters:
+    description: Modbus
+    from: [monitoring]
+    to: [site:konya/plant/inverter-1, site:konya/plant/inverter-2]
+    protocol: tcp
+    ports: [502]

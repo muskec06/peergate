@@ -2,7 +2,10 @@ module github.com/muskec06/peergate
 
 go 1.27
 
-require filippo.io/age v1.4.0
+require (
+	filippo.io/age v1.4.0
+	go.yaml.in/yaml/v3 v3.0.6
+)
 
 require (
 	filippo.io/hpke v0.4.0 // indirect

@@ -10,6 +10,8 @@ software through public interfaces only.
 | NetBird Terraform provider | Generated configuration consumed by it | see upstream |
 | PostgreSQL | Unmodified official image | PostgreSQL License |
 | age (filippo.io/age, filippo.io/hpke, golang.org/x) | Go libraries, encryption of backups | BSD-3-Clause |
+| OpenTofu | Unmodified program or official image, run by `peergate plan apply` | MPL-2.0 |
+| go.yaml.in/yaml/v3 | Go library, reads the network plan | MIT and Apache-2.0 |
 
 Rule (D-004): never copy source from NetBird's `management/`, `signal/`,
 `relay/` or `combined/` directories into this repository. Go and npm

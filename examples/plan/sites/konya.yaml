@@ -1,0 +1,11 @@
+name: Konya solar plant
+tags: [solar]
+lans:
+  plant:
+    cidr: 192.168.10.0/24
+    virtual: 10.200.1.0/24
+    devices:
+      inverter-1: 192.168.10.11
+      inverter-2: 192.168.10.12
+  cameras:
+    cidr: 192.168.20.0/24

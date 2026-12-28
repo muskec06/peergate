@@ -1,0 +1,9 @@
+name: Ankara construction site 2
+tags: [construction]
+lans:
+  # The same LAN as in Konya, seen as 10.200.2.0/24 by the others.
+  office:
+    cidr: 192.168.10.0/24
+    virtual: 10.200.2.0/24
+    devices:
+      printer: 192.168.10.50
