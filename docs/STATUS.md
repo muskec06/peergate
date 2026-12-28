@@ -43,7 +43,7 @@ Older notes: docs/history/phase-0.md, docs/history/phase-1.md
 - Next step will use: `deploy.Load(dir)`, `deploy.SecretsName`, the service `postgres` and volume `netbird_data` of the rendered Compose file (project `peergate`), the `commands` map in internal/cli/cli.go; scripts/install-test.sh as the place for an end-to-end check.
 - Run: `scripts/install-test.sh`
 - Decision: none.
-- Open/problem: the gate run found a race in install-test.sh (after a restart, peers reach each other before management lists them as connected); the script now waits for both. Code that calls Docker Compose must take the project name as an option, because the tests run under other project names than `peergate`.
+- Open/problem: Actions run 52280201014 failed because something on the runner listened on 443/tcp in two jobs; the runs before and after it passed with the same image. Cause unknown; CI now prints the listening programs on failure, so look there first if it returns. The gate run found a race in install-test.sh (after a restart, peers reach each other before management lists them as connected); the script now waits for both. Code that calls Docker Compose must take the project name as an option, because the tests run under other project names than `peergate`.
 
 ## Tried and rejected
 - (nothing yet)
