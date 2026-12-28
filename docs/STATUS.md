@@ -4,8 +4,8 @@ Each session does the first "pending" or "partial" step in the table below.
 Rules: CLAUDE.md -> "Session routine". When a phase ends, its gate step puts
 the next phase's table here.
 
-**Next step:** phase-2/01-backup
-**Report counter:** 0/4 completed steps (interim report at 4; phase report at phase end)
+**Next step:** phase-2/02-restore
+**Report counter:** 1/4 completed steps (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-28-phase-1-phase-end.md
 **Completed phases:** 0, 1
 
@@ -27,7 +27,7 @@ the next phase's table here.
 
 | Step | Status | Commit |
 | --- | --- | --- |
-| [01-backup](steps/phase-2/01-backup.md) | pending | |
+| [01-backup](steps/phase-2/01-backup.md) | done | 2ec0e39 |
 | [02-restore](steps/phase-2/02-restore.md) | pending | |
 | [03-standby-relay](steps/phase-2/03-standby-relay.md) | pending | |
 | [04-failover](steps/phase-2/04-failover.md) | pending | |
@@ -37,6 +37,13 @@ the next phase's table here.
 ## Handover notes (last 3)
 
 Older notes: docs/history/phase-0.md, docs/history/phase-1.md
+
+### phase-2/01-backup — done (2ec0e39)
+- What exists: internal/backup (`Run(ctx, Options)`, `Read(path, key, visit)`, `NewKey`, `LoadKey`, `LoadState`, retention), internal/cli/backup.go (`backup`, `backup keygen`, shared `parseFlags`), `deploy.Files(dir)`; docs/deploy/backup.md; install-test.sh backs up the running server and checks the file.
+- Next step will use: `backup.Read` (its data is proven intact only after it returns without an error, so restore into a temporary place first), parts `databases/<name>.dump` (pg_dump custom format), `netbird_data.tar`, `deployment/<file>`; `Manifest.Images`.
+- Run: `go run ./cmd/peergate backup --help`; `scripts/install-test.sh`
+- Decision: D-020, D-021. Checked: NetBird's backup page (stops the server, because it assumes SQLite) and age 1.4.0.
+- Open/problem: the NetBird data volume is empty with all stores in PostgreSQL; it is backed up anyway. Let's Encrypt certificates are not in the backup.
 
 ### phase-1/04-gate — done (e973c40)
 - What exists: step files in docs/steps/phase-2, phase report in docs/reports, Phase 1 table and notes in docs/history/phase-1.md.
