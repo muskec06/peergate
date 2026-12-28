@@ -1,0 +1,206 @@
+{
+  "provider": {
+    "netbird": {}
+  },
+  "resource": {
+    "netbird_group": {
+      "device_konya_plant_inverter-1": {
+        "name": "pg/site/konya/plant/inverter-1"
+      },
+      "device_konya_plant_inverter-2": {
+        "name": "pg/site/konya/plant/inverter-2"
+      },
+      "gateway_ankara-site-2": {
+        "name": "pg/gateway/ankara-site-2"
+      },
+      "gateway_konya": {
+        "name": "pg/gateway/konya"
+      },
+      "role_admins": {
+        "name": "pg/role/admins"
+      },
+      "role_engineers": {
+        "name": "pg/role/engineers"
+      },
+      "role_monitoring": {
+        "name": "pg/role/monitoring"
+      },
+      "site_ankara-site-2": {
+        "name": "pg/site/ankara-site-2"
+      },
+      "site_konya": {
+        "name": "pg/site/konya"
+      }
+    },
+    "netbird_network": {
+      "ankara-site-2": {
+        "description": "Ankara construction site 2",
+        "name": "pg/site/ankara-site-2"
+      },
+      "konya": {
+        "description": "Konya solar plant",
+        "name": "pg/site/konya"
+      }
+    },
+    "netbird_network_resource": {
+      "ankara-site-2_office": {
+        "address": "10.200.2.0/24",
+        "enabled": true,
+        "groups": [
+          "${netbird_group.site_ankara-site-2.id}"
+        ],
+        "name": "pg/site/ankara-site-2/office",
+        "network_id": "${netbird_network.ankara-site-2.id}"
+      },
+      "konya_cameras": {
+        "address": "192.168.20.0/24",
+        "enabled": true,
+        "groups": [
+          "${netbird_group.site_konya.id}"
+        ],
+        "name": "pg/site/konya/cameras",
+        "network_id": "${netbird_network.konya.id}"
+      },
+      "konya_plant": {
+        "address": "10.200.1.0/24",
+        "enabled": true,
+        "groups": [
+          "${netbird_group.site_konya.id}"
+        ],
+        "name": "pg/site/konya/plant",
+        "network_id": "${netbird_network.konya.id}"
+      },
+      "konya_plant_inverter-1": {
+        "address": "10.200.1.11/32",
+        "enabled": true,
+        "groups": [
+          "${netbird_group.device_konya_plant_inverter-1.id}"
+        ],
+        "name": "pg/site/konya/plant/inverter-1",
+        "network_id": "${netbird_network.konya.id}"
+      },
+      "konya_plant_inverter-2": {
+        "address": "10.200.1.12/32",
+        "enabled": true,
+        "groups": [
+          "${netbird_group.device_konya_plant_inverter-2.id}"
+        ],
+        "name": "pg/site/konya/plant/inverter-2",
+        "network_id": "${netbird_network.konya.id}"
+      }
+    },
+    "netbird_network_router": {
+      "ankara-site-2": {
+        "enabled": true,
+        "masquerade": true,
+        "metric": 9999,
+        "network_id": "${netbird_network.ankara-site-2.id}",
+        "peer_groups": [
+          "${netbird_group.gateway_ankara-site-2.id}"
+        ]
+      },
+      "konya": {
+        "enabled": true,
+        "masquerade": true,
+        "metric": 9999,
+        "network_id": "${netbird_network.konya.id}",
+        "peer_groups": [
+          "${netbird_group.gateway_konya.id}"
+        ]
+      }
+    },
+    "netbird_policy": {
+      "admins-everywhere": {
+        "description": "Administrators reach every site, its gateways and all roles",
+        "enabled": true,
+        "name": "pg/access/admins-everywhere",
+        "rule": [
+          {
+            "action": "accept",
+            "bidirectional": false,
+            "destinations": [
+              "${netbird_group.gateway_ankara-site-2.id}",
+              "${netbird_group.gateway_konya.id}",
+              "${netbird_group.role_engineers.id}",
+              "${netbird_group.role_monitoring.id}",
+              "${netbird_group.site_ankara-site-2.id}",
+              "${netbird_group.site_konya.id}"
+            ],
+            "enabled": true,
+            "name": "pg/access/admins-everywhere",
+            "protocol": "all",
+            "sources": [
+              "${netbird_group.role_admins.id}"
+            ]
+          }
+        ]
+      },
+      "engineers-solar": {
+        "description": "Web interfaces at the solar plants",
+        "enabled": true,
+        "name": "pg/access/engineers-solar",
+        "rule": [
+          {
+            "action": "accept",
+            "bidirectional": false,
+            "destinations": [
+              "${netbird_group.site_konya.id}"
+            ],
+            "enabled": true,
+            "name": "pg/access/engineers-solar",
+            "port_ranges": [
+              {
+                "end": 80,
+                "start": 80
+              },
+              {
+                "end": 443,
+                "start": 443
+              },
+              {
+                "end": 8010,
+                "start": 8000
+              }
+            ],
+            "protocol": "tcp",
+            "sources": [
+              "${netbird_group.role_engineers.id}"
+            ]
+          }
+        ]
+      },
+      "read-inverters": {
+        "description": "Modbus",
+        "enabled": true,
+        "name": "pg/access/read-inverters",
+        "rule": [
+          {
+            "action": "accept",
+            "bidirectional": false,
+            "destinations": [
+              "${netbird_group.device_konya_plant_inverter-1.id}",
+              "${netbird_group.device_konya_plant_inverter-2.id}"
+            ],
+            "enabled": true,
+            "name": "pg/access/read-inverters",
+            "ports": [
+              "502"
+            ],
+            "protocol": "tcp",
+            "sources": [
+              "${netbird_group.role_monitoring.id}"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "terraform": {
+    "required_providers": {
+      "netbird": {
+        "source": "netbirdio/netbird",
+        "version": "0.0.11"
+      }
+    }
+  }
+}
