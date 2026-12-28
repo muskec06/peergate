@@ -20,34 +20,7 @@ die() {
   exit 1
 }
 
-# api METHOD PATH [JSON]: call the lab server. The token goes through stdin (curl -K -)
-# so that it never appears in the process list.
-api() {
-  local args=(-sSf --noproxy '*' --max-time 15 -X "$1" -H 'Content-Type: application/json')
-  [ $# -lt 3 ] || args+=(--data "$3")
-  curl "${args[@]}" -K - "$LAB_API_URL$2" 2>>"$log" <<<"${LAB_API_TOKEN:+header = \"Authorization: Token $LAB_API_TOKEN\"}"
-}
-
-# wait_for SECONDS SERVICE MESSAGE COMMAND... (stops early if SERVICE has exited)
-wait_for() {
-  local deadline=$((SECONDS + $1)) service=$2 what=$3
-  shift 3
-  until "$@" >/dev/null 2>>"$log"; do
-    [ -n "$(dc ps -q --status running "$service" 2>>"$log")" ] || die "$service exited while waiting for $what"
-    [ "$SECONDS" -lt "$deadline" ] || die "timed out waiting for $what"
-    sleep 2
-  done
-}
-
-# NetBird connects peers lazily: they stay idle until there is traffic, so send some first.
-client_connected() {
-  local ip
-  ip=$(dc exec -T "$1" netbird status --json 2>>"$log" | jq -r '.peers.details[0].netbirdIp // empty')
-  [ -n "$ip" ] || return 1
-  dc exec -T "$1" ping -c 1 -W 2 "$ip" >>"$log" 2>&1 || return 1
-  [ "$(dc exec -T "$1" netbird status --json 2>>"$log" | jq -r '.peers.connected')" = 1 ]
-}
-api_ready() { api GET /api/instance; }
+. scripts/lib.sh
 
 load_env() {
   set -a
@@ -71,23 +44,6 @@ EOF
   )
 }
 
-# First admin, API token and setup key, without a browser.
-bootstrap() {
-  local body reply token key
-  body=$(jq -n --arg p "$(openssl rand -hex 24)" \
-    '{email: "admin@lab.example", name: "Lab Admin", password: $p, create_pat: true, pat_expire_in: 30}')
-  reply=$(api POST /api/setup "$body") || die "first admin setup failed"
-  token=$(jq -r '.personal_access_token // empty' <<<"$reply")
-  [ -n "$token" ] || die "setup returned no API token"
-  LAB_API_TOKEN=$token
-  body='{"name":"lab","type":"reusable","expires_in":2592000,"auto_groups":[],"usage_limit":0,"ephemeral":false}'
-  reply=$(api POST /api/setup-keys "$body") || die "setup key creation failed"
-  key=$(jq -r '.key // empty' <<<"$reply")
-  [ -n "$key" ] || die "setup key response has no key"
-  # Written together: a lab.env with a token is a fully bootstrapped lab.
-  printf 'LAB_API_TOKEN=%s\nLAB_SETUP_KEY=%s\n' "$token" "$key" >>"$env_file"
-}
-
 up() {
   : >"$log"
   for tool in docker curl jq openssl; do
@@ -101,9 +57,11 @@ up() {
   fi
   load_env
   dc up -d postgres netbird-server >>"$log" 2>&1 || die "server containers did not start"
-  wait_for 90 netbird-server "the NetBird API" api_ready
+  wait_for 90 netbird-server "the NetBird API" api GET "$LAB_API_URL/api/instance"
   if [ -z "${LAB_API_TOKEN:-}" ]; then
-    bootstrap
+    bootstrap "$LAB_API_URL"
+    # Written together: a lab.env with a token is a fully bootstrapped lab.
+    printf 'LAB_API_TOKEN=%s\nLAB_SETUP_KEY=%s\n' "$API_TOKEN" "$SETUP_KEY" >>"$env_file"
     load_env
   fi
   dc up -d "${clients[@]}" >>"$log" 2>&1 || die "client containers did not start"

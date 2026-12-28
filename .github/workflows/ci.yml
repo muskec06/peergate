@@ -16,6 +16,7 @@ jobs:
       - run: go build ./...
       - run: go vet ./...
       - run: go vet -tags lab ./...
+      - run: go vet -tags install ./...
       - name: gofmt
         run: |
           out="$(gofmt -l .)"
@@ -40,3 +41,16 @@ jobs:
           scripts/lab.sh logs
       - if: always()
         run: scripts/lab.sh down
+
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: scripts/install-test.sh
+      - name: install log
+        if: failure()
+        run: tail -n 80 /tmp/install-test.log

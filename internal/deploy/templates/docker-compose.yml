@@ -91,6 +91,8 @@ services:
       PGPASSWORD: ${POSTGRES_PASSWORD:?missing in .env}
       # The server exits at start if it cannot download the GeoLite2 database.
       NB_DISABLE_GEOLOCATION: "true"
+      # Set in the shell for the first start only, see docs/deploy/install.md.
+      NB_SETUP_PAT_ENABLED: ${NB_SETUP_PAT_ENABLED:-false}
     ports:
       - "3478:3478/udp"
     volumes:

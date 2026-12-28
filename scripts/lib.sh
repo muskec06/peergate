@@ -1,0 +1,48 @@
+# shellcheck shell=bash
+# Functions shared by scripts/lab.sh and scripts/install-test.sh. The caller
+# defines: log (file), die MESSAGE, dc ARGS... (docker compose for the services).
+API_TOKEN=
+CURL_OPTS=()
+
+# api METHOD URL [JSON]: call NetBird, with CURL_OPTS and API_TOKEN if set. The token goes through stdin (curl -K -)
+# so that it never appears in the process list.
+api() {
+  local args=("${CURL_OPTS[@]}" -sSf --noproxy '*' --max-time 15 -X "$1" -H 'Content-Type: application/json')
+  [ $# -lt 3 ] || args+=(--data "$3")
+  curl "${args[@]}" -K - "$2" 2>>"$log" <<<"${API_TOKEN:+header = \"Authorization: Token $API_TOKEN\"}"
+}
+
+# wait_for SECONDS SERVICE MESSAGE COMMAND... (stops early if SERVICE has exited)
+wait_for() {
+  local deadline=$((SECONDS + $1)) service=$2 what=$3
+  shift 3
+  until "$@" >/dev/null 2>>"$log"; do
+    [ -n "$(dc ps -q --status running "$service" 2>>"$log")" ] || die "$service exited while waiting for $what"
+    [ "$SECONDS" -lt "$deadline" ] || die "timed out waiting for $what"
+    sleep 2
+  done
+}
+
+# NetBird connects peers lazily: they stay idle until there is traffic, so send some first.
+client_connected() {
+  local ip
+  ip=$(dc exec -T "$1" netbird status --json 2>>"$log" | jq -r '.peers.details[0].netbirdIp // empty')
+  [ -n "$ip" ] || return 1
+  dc exec -T "$1" ping -c 1 -W 2 "$ip" >>"$log" 2>&1 || return 1
+  [ "$(dc exec -T "$1" netbird status --json 2>>"$log" | jq -r '.peers.connected')" = 1 ]
+}
+
+# bootstrap BASE_URL: first admin, API token and setup key, without a browser.
+# Sets API_TOKEN and SETUP_KEY. The server needs NB_SETUP_PAT_ENABLED=true.
+bootstrap() {
+  local body reply
+  body=$(jq -n --arg p "$(openssl rand -hex 24)" \
+    '{email: "admin@lab.example", name: "Lab Admin", password: $p, create_pat: true, pat_expire_in: 30}')
+  reply=$(api POST "$1/api/setup" "$body") || die "first admin setup failed"
+  API_TOKEN=$(jq -r '.personal_access_token // empty' <<<"$reply")
+  [ -n "$API_TOKEN" ] || die "setup returned no API token"
+  body='{"name":"lab","type":"reusable","expires_in":2592000,"auto_groups":[],"usage_limit":0,"ephemeral":false}'
+  reply=$(api POST "$1/api/setup-keys" "$body") || die "setup key creation failed"
+  SETUP_KEY=$(jq -r '.key // empty' <<<"$reply")
+  [ -n "$SETUP_KEY" ] || die "setup key response has no key"
+}

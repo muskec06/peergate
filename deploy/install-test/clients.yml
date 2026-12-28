@@ -1,0 +1,30 @@
+# Two clients for scripts/install-test.sh. They are not on the server's networks
+# and reach it like real devices: through the published ports of the host.
+name: peergate-install-clients
+
+x-client: &client
+  image: netbirdio/netbird:${NETBIRD_VERSION}
+  cap_add: [NET_ADMIN]
+  devices: ["/dev/net/tun:/dev/net/tun"]
+  extra_hosts: ["${TEST_DOMAIN}:host-gateway"]
+  volumes:
+    - ${TEST_CA}:/ca.pem:ro
+
+x-env: &env
+  NB_MANAGEMENT_URL: https://${TEST_DOMAIN}
+  NB_SETUP_KEY: ${SETUP_KEY}
+  NB_WG_KERNEL_DISABLED: "true"
+  SSL_CERT_FILE: /ca.pem
+
+services:
+  client-a:
+    <<: *client
+    hostname: install-client-a
+    environment: *env
+  # Only over the relay, as behind carrier-grade NAT.
+  client-b:
+    <<: *client
+    hostname: install-client-b
+    environment:
+      <<: *env
+      NB_FORCE_RELAY: "true"
