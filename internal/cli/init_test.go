@@ -9,8 +9,8 @@ import (
 
 func TestInit(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "primary")
-	code, out, errOut := run("init", "--role", "primary", "--domain", "netbird.example.com", "--out", dir)
-	if code != 0 || errOut != "" || !strings.Contains(out, "docker-compose.yml") {
+	code, out, errOut := run("init", "--role", "primary", "--domain", "netbird.example.com", "--acme-email", "admin@example.com", "--out", dir)
+	if code != 0 || errOut != "" || !strings.Contains(out, "Set CF_DNS_API_TOKEN") {
 		t.Fatalf("code=%d out=%q stderr=%q", code, out, errOut)
 	}
 	secrets, err := os.ReadFile(filepath.Join(dir, ".env"))
@@ -18,7 +18,7 @@ func TestInit(t *testing.T) {
 		t.Fatal(err)
 	}
 	for line := range strings.Lines(string(secrets)) {
-		if _, value, ok := strings.Cut(strings.TrimSpace(line), "="); ok && strings.Contains(out, value) {
+		if _, value, ok := strings.Cut(strings.TrimSpace(line), "="); ok && value != "" && strings.Contains(out, value) {
 			t.Error("a secret was printed")
 		}
 	}

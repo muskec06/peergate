@@ -1,0 +1,5 @@
+{
+  "role": "{{.Role}}",
+  "domain": "{{.Domain}}",
+  "tls": "{{.TLS}}"
+}

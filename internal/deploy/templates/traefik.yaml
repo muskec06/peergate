@@ -7,19 +7,34 @@ http:
       entryPoints: [websecure]
       service: netbird-grpc
       priority: 100
+{{- if .ACME}}
+      tls:
+        certResolver: letsencrypt
+{{- else}}
       tls: {}
+{{- end}}
     netbird-http:
       rule: "Host(`{{.Domain}}`) && (PathPrefix(`/api`) || PathPrefix(`/oauth2`) || PathPrefix(`/relay`) || PathPrefix(`/ws-proxy/`))"
       entryPoints: [websecure]
       service: netbird-http
       priority: 100
+{{- if .ACME}}
+      tls:
+        certResolver: letsencrypt
+{{- else}}
       tls: {}
+{{- end}}
     dashboard:
       rule: "Host(`{{.Domain}}`)"
       entryPoints: [websecure]
       service: dashboard
       priority: 1
+{{- if .ACME}}
+      tls:
+        certResolver: letsencrypt
+{{- else}}
       tls: {}
+{{- end}}
   services:
     netbird-grpc:
       loadBalancer:
@@ -33,3 +48,10 @@ http:
       loadBalancer:
         servers:
           - url: "http://dashboard:80"
+{{- if not .ACME}}
+# Restart Traefik after replacing the files: docker compose restart traefik
+tls:
+  certificates:
+    - certFile: /certs/fullchain.pem
+      keyFile: /certs/privkey.pem
+{{- end}}

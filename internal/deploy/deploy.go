@@ -23,6 +23,22 @@ const (
 	Standby Role = "standby"
 )
 
+// TLSMode tells where the certificate comes from.
+type TLSMode string
+
+const (
+	TLSACME  TLSMode = "acme"  // Let's Encrypt through a DNS-01 challenge at Cloudflare
+	TLSFiles TLSMode = "files" // provided by the user in CertDir
+)
+
+// Files the user provides in TLSFiles mode, and the token for TLSACME mode.
+const (
+	CertDir     = "certs"
+	CertFile    = "fullchain.pem"
+	KeyFile     = "privkey.pem"
+	DNSTokenKey = "CF_DNS_API_TOKEN"
+)
+
 const (
 	edgeSubnet = "172.30.0.0/24"
 	proxyIP    = "172.30.0.10"
@@ -39,6 +55,9 @@ type Options struct {
 	Role   Role
 	Domain string // public DNS name, the same for both servers
 	Dir    string // directory to render into
+	TLS    TLSMode
+	// ACMEEmail is the contact address of the Let's Encrypt account (TLSACME only).
+	ACMEEmail string
 	// SecretsFile is an existing secrets file to take over. A standby needs the
 	// one of the primary; a primary without one gets new secrets.
 	SecretsFile string
@@ -62,6 +81,9 @@ type FileResult struct {
 
 var domainPattern = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
+// The address ends up in a Compose file, so only plain characters are allowed.
+var emailPattern = regexp.MustCompile(`^[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+\.[A-Za-z0-9-]+$`)
+
 func (o Options) validate() error {
 	if o.Role != Primary && o.Role != Standby {
 		return fmt.Errorf("role must be %s or %s, not %q", Primary, Standby, o.Role)
@@ -71,6 +93,18 @@ func (o Options) validate() error {
 	}
 	if len(o.Domain) > 253 || !domainPattern.MatchString(o.Domain) {
 		return fmt.Errorf("domain %q must be a lower-case DNS name such as netbird.example.com, without scheme, port or path", o.Domain)
+	}
+	switch o.TLS {
+	case TLSACME:
+		if !emailPattern.MatchString(o.ACMEEmail) {
+			return fmt.Errorf("TLS mode %s needs a valid contact e-mail address, not %q", TLSACME, o.ACMEEmail)
+		}
+	case TLSFiles:
+		if o.ACMEEmail != "" {
+			return fmt.Errorf("TLS mode %s does not use an e-mail address", TLSFiles)
+		}
+	default:
+		return fmt.Errorf("TLS mode must be %s or %s, not %q", TLSACME, TLSFiles, o.TLS)
 	}
 	if o.Dir == "" {
 		return errors.New("output directory is empty")
@@ -88,6 +122,9 @@ func render(o Options) (map[string][]byte, error) {
 		"Role":       string(o.Role),
 		"Standby":    o.Role == Standby,
 		"Domain":     o.Domain,
+		"TLS":        string(o.TLS),
+		"ACME":       o.TLS == TLSACME,
+		"ACMEEmail":  o.ACMEEmail,
 		"EdgeSubnet": edgeSubnet,
 		"ProxyIP":    proxyIP,
 		"Versions": map[string]string{
@@ -116,7 +153,7 @@ func render(o Options) (map[string][]byte, error) {
 }
 
 // fileOrder is also the order of the results.
-var fileOrder = []string{"docker-compose.yml", "config.yaml", "traefik.yaml", "dashboard.env", "postgres-init.sql"}
+var fileOrder = []string{"docker-compose.yml", "config.yaml", "traefik.yaml", "dashboard.env", "postgres-init.sql", infoName}
 
 // Init renders the deployment into o.Dir. It checks everything before it writes
 // anything, and can be repeated: existing secrets are always kept.
@@ -159,6 +196,12 @@ func Init(o Options) ([]FileResult, error) {
 
 	if err := os.MkdirAll(o.Dir, 0o700); err != nil {
 		return nil, err
+	}
+	if o.TLS == TLSFiles {
+		// Otherwise Docker would create it, readable for everyone.
+		if err := os.MkdirAll(filepath.Join(o.Dir, CertDir), 0o700); err != nil {
+			return nil, err
+		}
 	}
 	// Secrets first: if a later write fails, the next run still finds them.
 	secretsPath := filepath.Join(o.Dir, SecretsName)

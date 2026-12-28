@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"path/filepath"
 
 	"github.com/muskec06/peergate/internal/deploy"
 )
@@ -14,7 +15,8 @@ func runInit(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("init", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(), "Usage: peergate init --role primary|standby --domain <name> --out <dir> [--secrets <file>] [--force]")
+		fmt.Fprintln(fs.Output(), "Usage: peergate init --role primary|standby --domain <name> --out <dir>")
+		fmt.Fprintln(fs.Output(), "         --acme-email <address> | --tls files  [--secrets <file>] [--force]")
 		fmt.Fprintln(fs.Output())
 		fmt.Fprintln(fs.Output(), "Renders the deployment directory of a server. It starts nothing and connects to nothing.")
 		fmt.Fprintln(fs.Output())
@@ -23,6 +25,8 @@ func runInit(args []string, stdout, stderr io.Writer) int {
 	fs.StringVar((*string)(&o.Role), "role", "", "`role` of this server: primary or standby")
 	fs.StringVar(&o.Domain, "domain", "", "public DNS `name` of the NetBird server, the same for both servers")
 	fs.StringVar(&o.Dir, "out", "", "`directory` to render into")
+	fs.StringVar((*string)(&o.TLS), "tls", string(deploy.TLSACME), "certificate `source`: acme (Let's Encrypt, DNS at Cloudflare) or files (your own)")
+	fs.StringVar(&o.ACMEEmail, "acme-email", "", "contact `address` for Let's Encrypt; needed for --tls acme")
 	fs.StringVar(&o.SecretsFile, "secrets", "", "existing secrets `file` to take over; needed for a standby (.env of the primary)")
 	fs.BoolVar(&o.Force, "force", false, "overwrite rendered files that differ (secrets are never replaced)")
 	if len(args) == 1 && (args[0] == "-h" || args[0] == "--help") {
@@ -52,5 +56,11 @@ func runInit(args []string, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintf(stdout, "\nThe %s deployment is in %s.\n", o.Role, o.Dir)
 	fmt.Fprintf(stdout, "Keep a copy of %s in a safe place: the database cannot be used without it.\n", deploy.SecretsName)
+	if o.TLS == deploy.TLSFiles {
+		fmt.Fprintf(stdout, "Put the certificate chain and key into %s as %s and %s.\n",
+			filepath.Join(o.Dir, deploy.CertDir), deploy.CertFile, deploy.KeyFile)
+	} else if deploy.CheckSecretsFile(o.Dir, o.TLS) != nil {
+		fmt.Fprintf(stdout, "Set %s in %s before starting.\n", deploy.DNSTokenKey, deploy.SecretsName)
+	}
 	return 0
 }

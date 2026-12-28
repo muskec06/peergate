@@ -7,19 +7,22 @@ http:
       entryPoints: [websecure]
       service: netbird-grpc
       priority: 100
-      tls: {}
+      tls:
+        certResolver: letsencrypt
     netbird-http:
       rule: "Host(`netbird.example.com`) && (PathPrefix(`/api`) || PathPrefix(`/oauth2`) || PathPrefix(`/relay`) || PathPrefix(`/ws-proxy/`))"
       entryPoints: [websecure]
       service: netbird-http
       priority: 100
-      tls: {}
+      tls:
+        certResolver: letsencrypt
     dashboard:
       rule: "Host(`netbird.example.com`)"
       entryPoints: [websecure]
       service: dashboard
       priority: 1
-      tls: {}
+      tls:
+        certResolver: letsencrypt
   services:
     netbird-grpc:
       loadBalancer:

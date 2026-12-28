@@ -33,8 +33,23 @@ services:
       - "--entrypoints.websecure.transport.respondingTimeouts.readTimeout=0"
       - "--entrypoints.websecure.transport.respondingTimeouts.writeTimeout=0"
       - "--entrypoints.websecure.transport.respondingTimeouts.idleTimeout=0"
+{{- if .ACME}}
+      # DNS-01: the server needs no inbound connection to get a certificate, so
+      # the standby has one while the domain still points to the primary.
+      - "--certificatesresolvers.letsencrypt.acme.email={{.ACMEEmail}}"
+      - "--certificatesresolvers.letsencrypt.acme.storage=/acme/acme.json"
+      - "--certificatesresolvers.letsencrypt.acme.dnschallenge.provider=cloudflare"
+      - "--certificatesresolvers.letsencrypt.acme.dnschallenge.resolvers=1.1.1.1:53,1.0.0.1:53"
+    environment:
+      CF_DNS_API_TOKEN: ${CF_DNS_API_TOKEN:?missing in .env}
+{{- end}}
     volumes:
       - ./traefik.yaml:/etc/traefik/dynamic.yaml:ro
+{{- if .ACME}}
+      - acme_data:/acme
+{{- else}}
+      - ./certs:/certs:ro
+{{- end}}
     logging: *logging
 
   postgres:
@@ -103,5 +118,8 @@ networks:
     internal: true
 
 volumes:
+{{- if .ACME}}
+  acme_data:
+{{- end}}
   postgres_data:
   netbird_data:

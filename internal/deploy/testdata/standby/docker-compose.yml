@@ -35,6 +35,7 @@ services:
       - "--entrypoints.websecure.transport.respondingTimeouts.idleTimeout=0"
     volumes:
       - ./traefik.yaml:/etc/traefik/dynamic.yaml:ro
+      - ./certs:/certs:ro
     logging: *logging
 
   postgres:

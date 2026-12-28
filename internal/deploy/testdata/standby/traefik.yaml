@@ -33,3 +33,8 @@ http:
       loadBalancer:
         servers:
           - url: "http://dashboard:80"
+# Restart Traefik after replacing the files: docker compose restart traefik
+tls:
+  certificates:
+    - certFile: /certs/fullchain.pem
+      keyFile: /certs/privkey.pem

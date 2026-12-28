@@ -85,6 +85,8 @@ func newSecrets() []byte {
 		}
 		fmt.Fprintf(&b, "%s=%s\n", k.name, value)
 	}
+	b.WriteString("\n# Cloudflare API token with Zone:Read and DNS:Edit for this zone only.\n" +
+		"# Fill it in for TLS mode \"acme\"; not used otherwise.\n" + DNSTokenKey + "=\n")
 	return b.Bytes()
 }
 

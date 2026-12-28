@@ -13,7 +13,7 @@ import (
 var update = flag.Bool("update", false, "rewrite the golden files in testdata")
 
 func primary(dir string) Options {
-	return Options{Role: Primary, Domain: "netbird.example.com", Dir: dir}
+	return Options{Role: Primary, Domain: "netbird.example.com", Dir: dir, TLS: TLSACME, ACMEEmail: "admin@example.com"}
 }
 
 func mustInit(t *testing.T, o Options) map[string]FileState {
@@ -46,8 +46,11 @@ func read(t *testing.T, path ...string) string {
 }
 
 func TestGolden(t *testing.T) {
-	for _, role := range []Role{Primary, Standby} {
-		files, err := render(Options{Role: role, Domain: "netbird.example.com"})
+	// Between them the two cover both roles and both TLS modes.
+	standby := Options{Role: Standby, Domain: "netbird.example.com", TLS: TLSFiles}
+	for _, o := range []Options{primary(""), standby} {
+		role := o.Role
+		files, err := render(o)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -77,6 +80,9 @@ func TestInitAndRepeat(t *testing.T) {
 		if state != Created {
 			t.Errorf("first run: %s %s", name, state)
 		}
+	}
+	if info, err := Load(dir); err != nil || info != (Info{Primary, "netbird.example.com", TLSACME}) {
+		t.Errorf("info %+v, err %v", info, err)
 	}
 	secrets := read(t, dir, SecretsName)
 	if err := checkSecrets([]byte(secrets)); err != nil {
@@ -153,13 +159,16 @@ func TestChangedFileNeedsForce(t *testing.T) {
 func TestStandbySecrets(t *testing.T) {
 	first, second := t.TempDir(), t.TempDir()
 	mustInit(t, primary(first))
-	o := Options{Role: Standby, Domain: "netbird.example.com", Dir: second, Force: true}
+	o := Options{Role: Standby, Domain: "netbird.example.com", Dir: second, TLS: TLSFiles, Force: true}
 	wantError(t, o, "--secrets")
 
 	o.SecretsFile = filepath.Join(first, SecretsName)
 	mustInit(t, o)
 	if read(t, second, SecretsName) != read(t, first, SecretsName) {
 		t.Error("the standby has other secrets than the primary")
+	}
+	if info, err := os.Stat(filepath.Join(second, CertDir)); err != nil || info.Mode().Perm() != 0o700 {
+		t.Errorf("certificate directory: %v, err %v", info, err)
 	}
 	mustInit(t, o) // repeating with the same file is fine
 
@@ -214,6 +223,13 @@ func TestValidate(t *testing.T) {
 	o.Role = "backup"
 	wantError(t, o, "role")
 	wantError(t, primary(""), "directory")
+	for _, mail := range []string{"", "admin", "a$b@example.com", "a\"b@example.com"} {
+		o = primary(t.TempDir())
+		o.ACMEEmail = mail
+		wantError(t, o, "e-mail")
+	}
+	o.TLS = "none"
+	wantError(t, o, "TLS mode")
 }
 
 // Compose itself must accept the files. The daemon is not needed for this.
@@ -221,6 +237,17 @@ func TestComposeConfig(t *testing.T) {
 	if exec.Command("docker", "compose", "version").Run() != nil {
 		t.Skip("docker compose is not installed")
 	}
+	// An empty DNS token must stop Compose, not end in a self-signed certificate.
+	unset := primary(t.TempDir())
+	mustInit(t, unset)
+	if CheckSecretsFile(unset.Dir, TLSACME) == nil || CheckSecretsFile(unset.Dir, TLSFiles) != nil {
+		t.Error("the empty DNS token matters in TLS mode acme only")
+	}
+	out, err := exec.Command("docker", "compose", "-f", filepath.Join(unset.Dir, "docker-compose.yml"), "config", "-q").CombinedOutput()
+	if err == nil || !strings.Contains(string(out), DNSTokenKey) {
+		t.Errorf("empty DNS token: err %v, output %s", err, out)
+	}
+
 	services := func(o Options, args ...string) string {
 		mustInit(t, o)
 		args = append([]string{"compose", "-f", filepath.Join(o.Dir, "docker-compose.yml")}, args...)
@@ -234,10 +261,15 @@ func TestComposeConfig(t *testing.T) {
 		return string(out)
 	}
 	p := primary(t.TempDir())
+	token := strings.Replace(string(newSecrets()), DNSTokenKey+"=", DNSTokenKey+"=test", 1)
+	p.SecretsFile = filepath.Join(t.TempDir(), "secrets")
+	if err := os.WriteFile(p.SecretsFile, []byte(token), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	if s := services(p); !strings.Contains(s, "netbird-server") {
 		t.Errorf("primary services: %s", s)
 	}
-	s := Options{Role: Standby, Domain: p.Domain, Dir: t.TempDir(), SecretsFile: filepath.Join(p.Dir, SecretsName)}
+	s := Options{Role: Standby, Domain: p.Domain, TLS: TLSFiles, Dir: t.TempDir(), SecretsFile: filepath.Join(p.Dir, SecretsName)}
 	if out := services(s); strings.Contains(out, "netbird-server") || !strings.Contains(out, "traefik") {
 		t.Errorf("a standby starts by itself: %s", out)
 	}

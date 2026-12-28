@@ -1,0 +1,5 @@
+{
+  "role": "standby",
+  "domain": "netbird.example.com",
+  "tls": "files"
+}

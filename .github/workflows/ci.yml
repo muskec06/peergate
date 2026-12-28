@@ -21,6 +21,7 @@ jobs:
           out="$(gofmt -l .)"
           if [ -n "$out" ]; then echo "not gofmt-clean:"; echo "$out"; exit 1; fi
       - run: go test ./...
+      - run: go run ./cmd/peergate check host
 
   lab:
     runs-on: ubuntu-latest

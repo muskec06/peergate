@@ -1,0 +1,5 @@
+{
+  "role": "primary",
+  "domain": "netbird.example.com",
+  "tls": "acme"
+}

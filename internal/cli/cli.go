@@ -24,7 +24,8 @@ var commands = map[string]struct {
 	help string
 	run  func(args []string, stdout, stderr io.Writer) int
 }{
-	"init": {"render the deployment for a primary or standby server", runInit},
+	"check": {"check whether this host is fit for a deployment", runCheck},
+	"init":  {"render the deployment for a primary or standby server", runInit},
 }
 
 // Run executes the CLI and returns the process exit code.
