@@ -74,7 +74,7 @@ it needs `restart: unless-stopped`. Without it the device stayed away for good.
 The official docs (how-to/lazy-connection, "When the Signal server is down") say
 the same, except that kernel WireGuard on Linux does not close idle connections.
 
-Unknown, to measure in the pilot: resource use at 1000 peers.
+Resource use at 1000 peers: docs/deploy/sizing.md.
 
 ## 4. Phases
 Step files exist for the current phase only; each phase gate writes the next
@@ -129,7 +129,8 @@ colors with text labels, no decorative charts. Every destructive or
 infrastructure action needs a confirmation that names the target. Works on a
 phone for status checks. Turkish and English.
 
-## 6. Sizing guess (unverified)
-Primary and standby: 2 vCPU, 4 GB RAM each. With many devices behind mobile
+## 6. Sizing
+Primary and standby: 2 vCPU, 2 GB RAM each; 1 vCPU carries 1000 devices too, if
+the policy "Default" is off. Measured: docs/deploy/sizing.md. With many devices behind mobile
 carriers, bandwidth and traffic quota matter more than CPU, and the VPS
 should be close to the devices (Türkiye or nearby).

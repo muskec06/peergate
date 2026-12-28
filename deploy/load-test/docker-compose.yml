@@ -1,0 +1,50 @@
+# For scripts/load-test.sh: a NetBird server on the processors SERVER_CPUS, and
+# many official clients in one container on the others. The network has no way out.
+x-client-env: &client-env
+  NB_USE_NETSTACK_MODE: "true" # no interface of their own, so many fit into one container
+  NB_NETSTACK_SKIP_PROXY: "true"
+  NB_LOG_LEVEL: warn
+
+services:
+  postgres:
+    image: postgres:${POSTGRES_VERSION}
+    cpuset: ${SERVER_CPUS}
+    environment:
+      POSTGRES_USER: netbird
+      POSTGRES_DB: netbird
+      POSTGRES_HOST_AUTH_METHOD: trust # only this network
+    volumes:
+      - ../../internal/deploy/templates/postgres-init.sql:/docker-entrypoint-initdb.d/10-databases.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-q", "-h", "127.0.0.1", "-U", "netbird"]
+      interval: 60s # hardly any work besides the test
+      start_period: 60s
+      start_interval: 1s
+    networks: [load]
+
+  netbird-server:
+    image: netbirdio/netbird-server:${NETBIRD_VERSION}
+    cpuset: ${SERVER_CPUS}
+    depends_on: {postgres: {condition: service_healthy}}
+    environment:
+      NB_AUTH_SECRET: ${AUTH_SECRET}
+      NB_STORE_ENCRYPTION_KEY: ${STORE_KEY}
+      NB_SETUP_PAT_ENABLED: "true"
+      NB_DISABLE_GEOLOCATION: "true"
+    volumes:
+      - ../lab/config.yaml:/etc/netbird/config.yaml:ro
+    networks: [load]
+
+  clients:
+    image: netbirdio/netbird:${NETBIRD_VERSION}
+    cpuset: ${CLIENT_CPUS}
+    environment: *client-env
+    entrypoint: ["sleep", "infinity"]
+    init: true
+    volumes:
+      - ${LOAD_WORK}:/work
+    networks: [load]
+
+networks:
+  load:
+    internal: true

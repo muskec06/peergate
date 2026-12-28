@@ -73,3 +73,14 @@ make_certificate() {
   } >>"$log" 2>&1 || die "could not create a test certificate"
   chmod 600 "$dir/privkey.pem"
 }
+
+# OpenTofu from its image, with the current directory, as $work/tofu. Needs
+# TOFU_IMAGE, TOFU_CA, TOFU_WORK, NB_PAT and NB_MANAGEMENT_URL in the environment.
+write_tofu() {
+  cat >"$work/tofu" <<'EOF'
+#!/bin/sh
+exec docker run --rm --network host --user "$(id -u):$(id -g)" -e HOME=/tmp -e NB_PAT -e NB_MANAGEMENT_URL -e HTTPS_PROXY -e NO_PROXY \
+  -e TF_IN_AUTOMATION -e TF_INPUT -e SSL_CERT_FILE=/ca.pem -v "$TOFU_CA:/ca.pem:ro" -v "$TOFU_WORK:$TOFU_WORK" -w "$PWD" "$TOFU_IMAGE" "$@"
+EOF
+  chmod +x "$work/tofu"
+}

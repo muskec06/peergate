@@ -26,15 +26,6 @@ nb=$LAB_API_URL/api
 # The token goes through the environment, so that it is not in the process list.
 export NB_PAT=$LAB_API_TOKEN NB_MANAGEMENT_URL=$LAB_API_URL
 export TOFU_IMAGE=$tofu_image TOFU_CA=${SSL_CERT_FILE:-/etc/ssl/certs/ca-certificates.crt} TOFU_WORK=$work
-# OpenTofu from its image, with the current directory. Used here and by peergate.
-write_tofu() {
-  cat >"$work/tofu" <<'EOF'
-#!/bin/sh
-exec docker run --rm --network host --user "$(id -u):$(id -g)" -e HOME=/tmp -e NB_PAT -e NB_MANAGEMENT_URL -e HTTPS_PROXY -e NO_PROXY \
-  -e TF_IN_AUTOMATION -e TF_INPUT -e SSL_CERT_FILE=/ca.pem -v "$TOFU_CA:/ca.pem:ro" -v "$TOFU_WORK:$TOFU_WORK" -w "$PWD" "$TOFU_IMAGE" "$@"
-EOF
-  chmod +x "$work/tofu"
-}
 tofu() {
   echo "== tofu $*" >>"$log"
   (cd "$work" && ./tofu "$@" -no-color) >>"$log" 2>&1

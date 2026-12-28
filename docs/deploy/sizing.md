@@ -1,0 +1,65 @@
+# Sizing
+
+**One processor and 2 GB of memory carry 1000 devices**, as long as only the plan gives
+access. Two processors are the better choice: they cost little and leave room for a
+backup, an upgrade or relay traffic at the same time.
+
+**Disable the policy "Default" before the network grows** ([guide](../guide.md), part 5).
+With it everyone may reach everyone, and each device keeps a list of all others.
+
+Measured on 2026-12-28 with NetBird 0.86.0 and PostgreSQL 17.12, server and database
+together on one processor: `scripts/load-test.sh 100`, `300`, `1000 500`, and
+`ACCESS=everyone scripts/load-test.sh 1000 100`.
+
+## NetBird
+
+A fifth of the devices are gateways of a site each, a tenth are engineers.
+
+| | 100 devices | 300 devices | 1000 devices |
+| --- | --- | --- | --- |
+| Real clients among them | 100 | 300 | 500 |
+| First registration of all clients at once | 2.3 s | 5.9 s | 10.4 s |
+| All clients back after a restart of the server | 3.5 s | 6.1 s | 5.3 s |
+| Processor time for that: NetBird, PostgreSQL | 0.6 s, 1.0 s | 1.3 s, 1.4 s | 2.6 s, 1.9 s |
+| Memory: NetBird, PostgreSQL | 57, 90 MB | 148, 91 MB | 290, 95 MB |
+| Processor at rest | under 1 % | under 1 % | 1 % |
+| Reading all devices over the API | 26 ms, 131 kB | 36 ms, 396 kB | 77 ms, 1.3 MB |
+
+The same with the policy "Default", 1000 devices and only 100 real clients:
+
+| | Plan only, 500 clients | Everyone, 100 clients |
+| --- | --- | --- |
+| All clients back after a restart | 5.3 s | 19 s |
+| Processor time of NetBird for that | 2.6 s | 29 s |
+| Processor in the seconds after | 1 % | 47 % |
+| Memory of one client | 22 MB | 80 MB |
+
+The work grows with devices times devices. Estimated from this, 1000 real devices would keep one processor
+busy for about five minutes after every restart, and small gateways would run out of memory.
+
+## peergate
+
+| | 100 devices, 20 sites | 300, 60 | 1000, 200 |
+| --- | --- | --- | --- |
+| Reading NetBird, every 30 seconds | 0.06 s | 0.2 s | 1.3 s |
+| Saving it | 1 ms | 2 ms | 39 ms |
+| Database after 90 days, ten losses a day for each device | 15 MB | 47 MB | 118 MB |
+| Memory of `peergate serve` | 60 MB | 63 MB | 71 MB |
+| `plan apply` of all sites into an empty NetBird | 5 s | 8 s | 32 s |
+| Slowest answer of the API | under 1 ms | 2 ms | 6 ms |
+| Console: lists of sites and devices | 0.07 s | 0.08 s | 0.06 s |
+| Console: search, most of it is the pause after the last key | 0.3 s | 0.3 s | 0.3 s |
+
+A page of 100 devices is 28 kB, all 1000 are 266 kB. Reading NetBird takes one question for
+each site. That is under 5 % of a processor with 200 sites, so it stays as it is; with many
+more sites a longer `--interval` helps.
+
+## What this does not say
+
+- 500 of the 1000 devices were rows in the database that never connect; more real clients
+  did not fit into the memory of the test machine. Expect up to twice the processor time.
+- The clients were on the same machine, without TLS and Traefik, and without traffic.
+- Nothing about relay traffic. Behind mobile carriers it decides about the server, not
+  the processor. The pilot measures it.
+- The restart was short. After a longer outage clients wait up to about a minute before
+  they try again (docs/PROJECT.md, section 3).
