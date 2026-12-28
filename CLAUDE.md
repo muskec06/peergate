@@ -126,4 +126,4 @@ If context is running out or a problem cannot be solved, before stopping:
 - Messages to the user are Turkish.
 
 ## Current phase
-Phase 2 — Backup and failover.
+Phase 3 — Network plan.
