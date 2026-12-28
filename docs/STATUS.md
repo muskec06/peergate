@@ -4,8 +4,8 @@ Each session does the first "pending" or "partial" step in the table below.
 Rules: CLAUDE.md -> "Session routine". When a phase ends, its gate step puts
 the next phase's table here.
 
-**Next step:** phase-0/02-lab
-**Report counter:** 1/4 completed steps (interim report at 4; phase report at phase end)
+**Next step:** phase-0/03-netbird-client
+**Report counter:** 2/4 completed steps (interim report at 4; phase report at phase end)
 **Last report:** none yet
 **Completed phases:** none
 
@@ -28,18 +28,25 @@ the next phase's table here.
 | Step | Status | Commit |
 | --- | --- | --- |
 | [01-skeleton](steps/phase-0/01-skeleton.md) | done | fcbc5b0 |
-| [02-lab](steps/phase-0/02-lab.md) | pending | |
+| [02-lab](steps/phase-0/02-lab.md) | done | d46b775 |
 | [03-netbird-client](steps/phase-0/03-netbird-client.md) | pending | |
 | [04-gate](steps/phase-0/04-gate.md) | pending | |
 
 ## Handover notes (last 3)
+
+### phase-0/02-lab — done (d46b775)
+- What exists: deploy/lab (compose, config.yaml, postgres-init.sql), scripts/lab.sh (up, down, status, logs), internal/lab/lab_test.go (tag `lab`), CI job `lab`; scripts/setup.sh now starts dockerd, so the lab also runs in the cloud session.
+- Next step will use: `LAB_API_URL` and `LAB_API_TOKEN` from data/lab/lab.env (written by `lab.sh up`); header `Authorization: Token <PAT>`.
+- Run: `scripts/lab.sh up && go test -tags lab ./...`
+- Decision: D-013. Checked version: NetBird 0.86.0; first admin and token via `POST /api/setup` with `NB_SETUP_PAT_ENABLED=true`.
+- Open/problem: peers connect lazily, so a healthy peer without traffic shows "Idle", not connected (matters for Phase 6 health). The server exits at start if it cannot download GeoLite2; the lab disables it with `NB_DISABLE_GEOLOCATION` (matters for Phase 1).
 
 ### phase-0/01-skeleton — done (fcbc5b0)
 - What exists: cmd/peergate (main), internal/cli (Run, planned commands), internal/version; scripts/setup.sh, scripts/progress.py; CI (build, vet, gofmt, test); LICENSE (proprietary), THIRD_PARTY.md, docs structure.
 - Next step will use: `cli.Run(args, stdout, stderr) int`; add real subcommands by replacing entries in `planned`.
 - Run: `bash scripts/setup.sh && go test ./...`
 - Decision: D-001..D-012 recorded at planning.
-- Open/problem: Docker is not usable in the cloud session container, so lab tests must be iterated through GitHub Actions.
+- Open/problem: none (the Docker limitation noted here was solved in step 02).
 
 ## Tried and rejected
 - (nothing yet)
