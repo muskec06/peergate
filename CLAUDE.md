@@ -129,4 +129,4 @@ If context is running out or a problem cannot be solved, before stopping:
 - Messages to the user are Turkish.
 
 ## Current phase
-Phase 6 — Monitoring and actions.
+Phase 7 — Release.

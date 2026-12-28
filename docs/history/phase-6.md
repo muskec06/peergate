@@ -1,6 +1,21 @@
-# Phase 6
+# Phase 6 — Monitoring and actions (finished 2026-12-28)
+
+| Step | Status | Commit |
+| --- | --- | --- |
+| [01-health-checks](../steps/phase-6/01-health-checks.md) | done | b375399 |
+| [01b-relay-traffic](../steps/phase-6/01b-relay-traffic.md) | done | afabb3c |
+| [02-alerts](../steps/phase-6/02-alerts.md) | done | afabb3c |
+| [03-console-actions](../steps/phase-6/03-console-actions.md) | done | 83ac10e |
+| [04-gate](../steps/phase-6/04-gate.md) | done | b7e3eef |
 
 ## Handover notes
+
+### phase-6/01b-relay-traffic — done (afabb3c)
+- What exists: internal/relay (`Watcher`, `Fetch`), internal/store/relay.go (traffic per day, also over restarts of the relay), `/api/v1/relay`, section on the overview, problem `relay_down`; the deployment publishes the metrics on 127.0.0.1:19090.
+- Next step will use: nothing new.
+- Run: `go test ./internal/relay ; scripts/install-test.sh`
+- Decision: D-038.
+- Open/problem: existing deployments get the port only after `peergate init` and `docker compose up -d` run again.
 
 ### phase-6/01-health-checks — done (b375399)
 - What exists: internal/health (`Checker`, `Finding`, `Problem`, severities), internal/store/health.go (`SaveFindings`, `Problems`), `/api/v1/health`, src/pages/Health.tsx, `peergate serve --problem-delay`.

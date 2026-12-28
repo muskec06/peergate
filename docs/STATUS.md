@@ -4,10 +4,10 @@ Each session does the first "pending" or "partial" step in the table below.
 Rules: CLAUDE.md -> "Session routine". When a phase ends, its gate step puts
 the next phase's table here.
 
-**Next step:** phase-6/04-gate
-**Report counter:** 4/4 completed steps (interim report at 4; phase report at phase end)
-**Last report:** docs/reports/2026-12-28-phase-5-phase-end.md
-**Completed phases:** 0, 1, 2, 3, 4, 5
+**Next step:** phase-7/01-hardening
+**Report counter:** 0/4 completed steps (interim report at 4; phase report at phase end)
+**Last report:** docs/reports/2026-12-28-phase-6-phase-end.md
+**Completed phases:** 0, 1, 2, 3, 4, 5, 6
 
 ## Phases
 
@@ -19,23 +19,30 @@ the next phase's table here.
 | 3 | Network plan | 6 | done |
 | 4 | API and read-only console | 7 | done |
 | 5 | Enrollment and gateways | 4 | done |
-| 6 | Monitoring and actions | 5 | active |
-| 7 | Release | 5 | pending |
+| 6 | Monitoring and actions | 5 | done |
+| 7 | Release | 5 | active |
 | 8 | Pilot (real infrastructure) | 6 | pending |
 
-## Phase 6 — Monitoring and actions
+## Phase 7 — Release
 
 | Step | Status | Commit |
 | --- | --- | --- |
-| [01-health-checks](steps/phase-6/01-health-checks.md) | done | b375399 |
-| [01b-relay-traffic](steps/phase-6/01b-relay-traffic.md) | done | afabb3c |
-| [02-alerts](steps/phase-6/02-alerts.md) | done | afabb3c |
-| [03-console-actions](steps/phase-6/03-console-actions.md) | done | 83ac10e |
-| [04-gate](steps/phase-6/04-gate.md) | pending | |
+| [01-hardening](steps/phase-7/01-hardening.md) | pending | |
+| [02-documentation](steps/phase-7/02-documentation.md) | pending | |
+| [03-packaging](steps/phase-7/03-packaging.md) | pending | |
+| [04-load-test](steps/phase-7/04-load-test.md) | pending | |
+| [05-gate](steps/phase-7/05-gate.md) | pending | |
 
 ## Handover notes (last 3)
 
-Older notes: docs/history/phase-0.md, docs/history/phase-1.md, docs/history/phase-2.md, docs/history/phase-3.md, docs/history/phase-4.md, docs/history/phase-5.md
+Older notes: docs/history/phase-0.md, docs/history/phase-1.md, docs/history/phase-2.md, docs/history/phase-3.md, docs/history/phase-4.md, docs/history/phase-5.md, docs/history/phase-6.md
+
+### phase-6/04-gate — done (b7e3eef)
+- What exists: fixes from an independent review: own limit for the password of actions, no limit by address behind the tunnel, e-mail goes on without refused mailboxes, a worse problem is told at once, the heartbeat stops if alerts are dead, no markup from device names in webhooks, a cap on sessions and logins. docs/steps/phase-7/*.
+- Next step will use: `govulncheck` and `npm audit` found nothing on 2026-12-28 (run by hand); actions in ci.yml are pinned to major versions only.
+- Run: `go test -race ./internal/alert ./internal/api`
+- Decision: D-041.
+- Open/problem: `remove` of the gateway script has still never run: it deletes things, and the user has to agree first. Taken over into phase-7/01-hardening.
 
 ### phase-6/03-console-actions — done (83ac10e)
 - What exists: internal/api/actions.go (`Actions`, `acting`, confirm, keys, gateway script, backup), `enroll.Targets`, `backup.Options.KeepAll`, web/src/action.tsx (`ActionDialog`, `useCan`), page "Add a device", buttons on the pages of sites and backups; `peergate serve --netbird-action-token --plan --backup-recipient`.
@@ -50,13 +57,6 @@ Older notes: docs/history/phase-0.md, docs/history/phase-1.md, docs/history/phas
 - Run: `go test ./internal/alert ; scripts/serve-test.sh`
 - Decision: D-039.
 - Open/problem: never tried with a real mail provider (pilot); the texts of problems are in Go and in the console, a test compares the codes.
-
-### phase-6/01b-relay-traffic — done (afabb3c)
-- What exists: internal/relay (`Watcher`, `Fetch`), internal/store/relay.go (traffic per day, also over restarts of the relay), `/api/v1/relay`, section on the overview, problem `relay_down`; the deployment publishes the metrics on 127.0.0.1:19090.
-- Next step will use: nothing new.
-- Run: `go test ./internal/relay ; scripts/install-test.sh`
-- Decision: D-038.
-- Open/problem: existing deployments get the port only after `peergate init` and `docker compose up -d` run again.
 
 ## Tried and rejected
 - (nothing yet)
