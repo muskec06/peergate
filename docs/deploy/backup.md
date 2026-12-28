@@ -50,6 +50,9 @@ the standby can do nothing on the primary but read these encrypted files.
 
        peergate backup pull --dir /opt/peergate --out /var/backups/peergate --from root@<primary> --ssh-key /root/.ssh/peergate-backup
 
+Do the same the other way round, with a second key: after a failover the old
+primary is the standby and has to copy from the new one.
+
 A pull fetches only backups newer than the newest copy and never deletes a copy
 because it is gone on the primary; the standby has its own retention. The checksum
 of each file is compared, but whether the content is good shows only
