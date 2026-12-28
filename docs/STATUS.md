@@ -4,9 +4,9 @@ Each session does the first "pending" or "partial" step in the table below.
 Rules: CLAUDE.md -> "Session routine". When a phase ends, its gate step puts
 the next phase's table here.
 
-**Next step:** phase-2/04-failover
-**Report counter:** 3/4 completed steps (interim report at 4; phase report at phase end)
-**Last report:** docs/reports/2026-12-28-phase-1-phase-end.md
+**Next step:** phase-2/05-tunnel-survival
+**Report counter:** 0/4 completed steps (interim report at 4; phase report at phase end)
+**Last report:** docs/reports/2026-12-28-phase-2-interim.md
 **Completed phases:** 0, 1
 
 ## Phases
@@ -30,13 +30,20 @@ the next phase's table here.
 | [01-backup](steps/phase-2/01-backup.md) | done | 2ec0e39 |
 | [02-restore](steps/phase-2/02-restore.md) | done | ed18715 |
 | [03-standby-relay](steps/phase-2/03-standby-relay.md) | done | 0711806 |
-| [04-failover](steps/phase-2/04-failover.md) | pending | |
+| [04-failover](steps/phase-2/04-failover.md) | done | 6494560 |
 | [05-tunnel-survival](steps/phase-2/05-tunnel-survival.md) | pending | |
 | [06-gate](steps/phase-2/06-gate.md) | pending | |
 
 ## Handover notes (last 3)
 
-Older notes: docs/history/phase-0.md, docs/history/phase-1.md
+Older notes: docs/history/phase-0.md, docs/history/phase-1.md, docs/history/phase-2.md
+
+### phase-2/04-failover — done (6494560)
+- What exists: internal/failover (`Open`, `Start`, `Stop`, `Plan`, `Failover`, probe of the other server), `backup.ReplaceData` (loads beside the live databases, then renames), internal/deploy/activation.go (`LoadActivation`, `SaveActivation`, renders traefik/routes.yaml for the state), internal/compose; commands `failover`, `start`, `stop`; `backup --if-active`; docs/deploy/failover.md; drill in scripts/failover-test.sh.
+- Next step will use: scripts/failover-test.sh as a base for two servers and two clients; to stop management only, stop the container `netbird-server`; for a silent loss use `docker pause`, because a killed container still closes its connections.
+- Run: `scripts/failover-test.sh` (about 100 seconds)
+- Decision: D-025, D-026, D-027.
+- Open/problem: failover.md says that connected devices stay connected; step 05 has to measure it. Without `--relays` the check of the other server only sees the domain. The user should confirm D-026 (DNS is changed by hand).
 
 ### phase-2/03-standby-relay — done (0711806)
 - What exists: internal/backup/sync.go (`Pull`, `Serve`, `Look`), `peergate backup pull|serve`, `peergate check backups`; `init --relays a,b`, `Info.Relays`/`OwnRelay()`, `relay` service in the templates; `check host` checks the relay name; scripts/failover-test.sh (primary and standby on one machine) and CI job `failover`; `make_ca`/`make_certificate` in scripts/lib.sh.
@@ -51,13 +58,6 @@ Older notes: docs/history/phase-0.md, docs/history/phase-1.md
 - Run: `scripts/install-test.sh` (about 80 seconds)
 - Decision: D-022.
 - Open/problem: the private key is off the servers (D-020), so a failover needs a human who brings it; step 04 has to plan for that. install-test.sh publishes its ports on the Docker bridge address only (deploy/install-test/ports.yml).
-
-### phase-2/01-backup — done (2ec0e39)
-- What exists: internal/backup (`Run(ctx, Options)`, `Read(path, key, visit)`, `NewKey`, `LoadKey`, `LoadState`, retention), internal/cli/backup.go (`backup`, `backup keygen`, shared `parseFlags`), `deploy.Files(dir)`; docs/deploy/backup.md; install-test.sh backs up the running server and checks the file.
-- Next step will use: `backup.Read` (its data is proven intact only after it returns without an error, so restore into a temporary place first), parts `databases/<name>.dump` (pg_dump custom format), `netbird_data.tar`, `deployment/<file>`; `Manifest.Images`.
-- Run: `go run ./cmd/peergate backup --help`; `scripts/install-test.sh`
-- Decision: D-020, D-021. Checked: NetBird's backup page (stops the server, because it assumes SQLite) and age 1.4.0.
-- Open/problem: the NetBird data volume is empty with all stores in PostgreSQL; it is backed up anyway. Let's Encrypt certificates are not in the backup.
 
 ## Tried and rejected
 - (nothing yet)
