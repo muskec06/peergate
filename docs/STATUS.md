@@ -4,8 +4,8 @@ Each session does the first "pending" or "partial" step in the table below.
 Rules: CLAUDE.md -> "Session routine". When a phase ends, its gate step puts
 the next phase's table here.
 
-**Next step:** phase-4/01-api-auth-audit
-**Report counter:** 0/4 completed steps (interim report at 4; phase report at phase end)
+**Next step:** phase-4/07-gate
+**Report counter:** 2/4 completed steps (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-28-phase-3-phase-end.md
 **Completed phases:** 0, 1, 2, 3
 
@@ -27,35 +27,36 @@ the next phase's table here.
 
 | Step | Status | Commit |
 | --- | --- | --- |
-| [01-api-auth-audit](steps/phase-4/01-api-auth-audit.md) | pending | |
-| [02-inventory-sync](steps/phase-4/02-inventory-sync.md) | pending | |
-| [03-web-skeleton](steps/phase-4/03-web-skeleton.md) | pending | |
-| [04-fleet-overview](steps/phase-4/04-fleet-overview.md) | pending | |
-| [05-site-device-pages](steps/phase-4/05-site-device-pages.md) | pending | |
-| [06-backup-status-page](steps/phase-4/06-backup-status-page.md) | pending | |
+| [01-api-auth-audit](steps/phase-4/01-api-auth-audit.md) | done | 15dd640 |
+| [02-inventory-sync](steps/phase-4/02-inventory-sync.md) | done | 15dd640 |
+| [03-web-skeleton](steps/phase-4/03-web-skeleton.md) | done | 5d91ee1 |
+| [04-fleet-overview](steps/phase-4/04-fleet-overview.md) | done | 345ca74 |
+| [05-site-device-pages](steps/phase-4/05-site-device-pages.md) | done | 345ca74 |
+| [06-backup-status-page](steps/phase-4/06-backup-status-page.md) | done | 03ea10c |
 | [07-gate](steps/phase-4/07-gate.md) | pending | |
 
 ## Handover notes (last 3)
 
 Older notes: docs/history/phase-0.md, docs/history/phase-1.md, docs/history/phase-2.md, docs/history/phase-3.md
 
-### phase-3/06-gate — done (9424d4b)
-- What exists: step files in docs/steps/phase-4, phase report, Phase 3 table and notes in docs/history/phase-3.md.
-- Next step will use: `audit.Sink` for an audit log in SQLite.
-- Run: `scripts/plan-test.sh ; scripts/same-lan-test.sh`
+### phase-4/06-backup-status-page — done (03ea10c)
+- What exists: internal/readiness (`Watcher`, `Report`, problems as codes), `backup.LoadServed` (visits of the standby), `/api/v1/failover`, src/pages/Failover.tsx, `peergate serve --dir --backups`.
+- Next step will use: `Report.Problems` is the base for alerts in Phase 6.
+- Run: `go test ./internal/readiness`
+- Decision: D-034.
+- Open/problem: a trial restore on the user's computer is not known to the console.
+
+### phase-4/05-site-device-pages — done (345ca74)
+- What exists: src/pages/Site.tsx, Device.tsx, Access.tsx; internal/inventory/access.go (`SiteAccess`, `DeviceAccess`).
+- Next step will use: nothing new.
+- Run: `cd web && npm test`
 - Decision: none.
+- Open/problem: NetBird's API does not say whether a connection is direct or relayed; the page says so. Only the client knows it (`netbird status`); a source is planned for Phase 6 (health checks from a gateway).
 
-### phase-3/05-plan-apply — done (6bec95d)
-- What exists: internal/plan/apply.go, `Client.Proxy` in internal/netbird, internal/audit (`Entry`, `Sink`, `Log`, `File`), `peergate plan check|export|diff|apply`, docs/plan.md, scripts/plan-test.sh.
-- Next step will use: `audit.Sink`.
-- Run: `scripts/plan-test.sh`
-- Decision: D-030.
-- Open/problem: the lab test does not cover the removal of a site or `tofu destroy`; removals are covered by unit tests of the diff only.
-
-### phase-3/04-plan-diff — done (6bec95d)
-- What exists: internal/plan/diff.go (plan against NetBird, change by change); 200 sites with 12000 devices are checked, exported and compared in 25 ms.
-- Next step will use: `Diff.Code()`, which changes when the diff changes.
-- Run: `go test ./internal/plan`
+### phase-4/04-fleet-overview — done (345ca74)
+- What exists: src/pages/Overview.tsx, Sites.tsx, Devices.tsx (filters, order and page in the address); `Device.Missing` in internal/store/inventory.go (offline, but connected 90 % of the week before); serve-test.sh sees a stopped gateway in a real browser.
+- Next step will use: `ConnectedLabel`, `SiteStateLabel`.
+- Run: `scripts/serve-test.sh`
 - Decision: none.
 
 ## Tried and rejected

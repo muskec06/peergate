@@ -11,6 +11,25 @@
 
 ## Handover notes
 
+### phase-3/06-gate — done (9424d4b)
+- What exists: step files in docs/steps/phase-4, phase report, Phase 3 table and notes in docs/history/phase-3.md.
+- Next step will use: `audit.Sink` for an audit log in SQLite.
+- Run: `scripts/plan-test.sh ; scripts/same-lan-test.sh`
+- Decision: none.
+
+### phase-3/05-plan-apply — done (6bec95d)
+- What exists: internal/plan/apply.go, `Client.Proxy` in internal/netbird, internal/audit (`Entry`, `Sink`, `Log`, `File`), `peergate plan check|export|diff|apply`, docs/plan.md, scripts/plan-test.sh.
+- Next step will use: `audit.Sink`.
+- Run: `scripts/plan-test.sh`
+- Decision: D-030.
+- Open/problem: the lab test does not cover the removal of a site or `tofu destroy`; removals are covered by unit tests of the diff only.
+
+### phase-3/04-plan-diff — done (6bec95d)
+- What exists: internal/plan/diff.go (plan against NetBird, change by change); 200 sites with 12000 devices are checked, exported and compared in 25 ms.
+- Next step will use: `Diff.Code()`, which changes when the diff changes.
+- Run: `go test ./internal/plan`
+- Decision: none.
+
 ### phase-3/03-terraform-export — done (14fabf5)
 - What exists: internal/plan/export.go (`Export` to Terraform JSON), testdata/example.tf.json.
 - Next step will use: names with `plan.NamePrefix`; the same objects are compared by the diff.
