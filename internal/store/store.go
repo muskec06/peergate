@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"path/filepath"
 	"time"
 
 	_ "modernc.org/sqlite" // driver "sqlite", without cgo
@@ -118,6 +119,10 @@ var migrations = []string{
 
 // Open opens the database, creates it if needed and updates its schema.
 func Open(ctx context.Context, path string) (*Store, error) {
+	// A new server has no directory for it yet.
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return nil, err
+	}
 	// SQLite would create the file readable for others.
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
