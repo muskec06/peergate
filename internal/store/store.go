@@ -108,6 +108,9 @@ var migrations = []string{
 		PRIMARY KEY (channel, problem)
 	) STRICT, WITHOUT ROWID;
 	CREATE INDEX alerts_problem ON alerts(problem);`,
+
+	// When the password was typed for the last time.
+	`ALTER TABLE sessions ADD COLUMN confirmed INTEGER NOT NULL DEFAULT 0;`,
 }
 
 // Open opens the database, creates it if needed and updates its schema.

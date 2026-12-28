@@ -135,6 +135,24 @@ backup=$(ls "$work"/backups/*.tar.age)
 INSTALL_BACKUP=$backup INSTALL_BACKUP_KEY=$work/backup.key \
   "$work/api.test" -test.v -test.run TestInstalledBackup >>"$log" 2>&1 || die "the backup is not usable"
 
+step "back up from the console"
+password=$(openssl rand -hex 16)
+"$work/peergate" user --db "$work/console.db" add ayse operator <<<"$password" >>"$log" 2>&1 || die "user add"
+"$work/peergate" serve --db "$work/console.db" --listen 127.0.0.1:18490 --dir "$work/primary" --project peergate-install-test \
+  --backups "$work/backups" --backup-recipient "$recipient" --relay-metrics "http://${bind_ip:-127.0.0.1}:19090/metrics" >>"$log" 2>&1 &
+serve=$!
+console() { curl -sSf --noproxy '*' -H "Cookie: ${session:-}" "$@" 2>>"$log"; }
+wait_for 10 netbird-server "the console" console http://127.0.0.1:18490/healthz
+session=$(console -D - -o /dev/null -H 'Content-Type: application/json' -d "{\"name\":\"ayse\",\"password\":\"$password\"}" \
+  http://127.0.0.1:18490/api/v1/login | sed -n 's/^Set-Cookie: \(__Host-peergate=[^;]*\).*/\1/p')
+console -X POST http://127.0.0.1:18490/api/v1/backup >>"$log" || die "the console did not start a backup"
+backed_up() { console http://127.0.0.1:18490/api/v1/failover | jq -e '.run.finished != null and .run.failed == false and .report.backup.count == 2'; }
+wait_for 60 netbird-server "the backup from the console" backed_up
+kill "$serve"
+wait "$serve" || die "peergate serve did not end cleanly"
+INSTALL_BACKUP=$(ls "$work"/backups/*.tar.age | tail -n 1) INSTALL_BACKUP_KEY=$work/backup.key \
+  "$work/api.test" -test.v -test.run TestInstalledBackup >>"$log" 2>&1 || die "the backup from the console is not usable"
+
 step "remove the containers, keep the volumes, start again"
 before=$(peer_ids)
 server down >>"$log" 2>&1 || die "down failed"

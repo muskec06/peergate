@@ -1,9 +1,11 @@
 import type { ReactNode } from "react";
 import { type Key, useI18n } from "./i18n";
+import type { Action } from "./api";
 import { DevicePage } from "./pages/Device";
 import { Devices } from "./pages/Devices";
 import { FailoverPage } from "./pages/Failover";
 import { HealthPage } from "./pages/Health";
+import { KeysPage } from "./pages/Keys";
 import { Login } from "./pages/Login";
 import { Overview } from "./pages/Overview";
 import { SitePage } from "./pages/Site";
@@ -31,12 +33,13 @@ export function App() {
   }
 }
 
-const nav: [href: string, title: Key][] = [
+const nav: [href: string, title: Key, needs?: Action][] = [
   ["/", "nav.overview"],
   ["/health", "nav.health"],
   ["/sites", "nav.sites"],
   ["/devices", "nav.devices"],
   ["/failover", "nav.failover"],
+  ["/keys", "nav.keys", "keys"],
 ];
 
 function decode(text: string): string {
@@ -54,6 +57,7 @@ function page(path: string): ReactNode {
   const name = id && decode(id);
   if (section === "health" && !id) return <HealthPage />;
   if (section === "failover" && !id) return <FailoverPage />;
+  if (section === "keys" && !id) return <KeysPage />;
   if (section === "sites") return name ? <SitePage key={name} id={name} /> : <Sites />;
   if (section === "devices") return name ? <DevicePage key={name} id={name} /> : <Devices />;
   return undefined;
@@ -64,6 +68,7 @@ function Shell() {
   const { state, logout } = useSession();
   const { pathname } = useLocation();
   if (state.kind !== "in") return null;
+  const { can } = state.me;
   const active = (href: string) => (href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`));
   return (
     <>
@@ -76,7 +81,7 @@ function Shell() {
           <span translate="no">peergate</span>
         </Link>
         <nav aria-label={t("nav.main")}>
-          {nav.map(([href, title]) => (
+          {nav.filter(([, , needs]) => !needs || can.includes(needs)).map(([href, title]) => (
             <Link key={href} href={href} aria-current={active(href) ? "page" : undefined}>
               {t(title)}
             </Link>

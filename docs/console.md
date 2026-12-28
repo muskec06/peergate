@@ -1,7 +1,7 @@
 # The console
 
 `peergate serve` runs the console: which sites are up, which devices are
-connected, since when. It only reads from NetBird.
+connected, since when. It only reads from NetBird, unless you allow actions.
 
 ## Set up
 On the active server, as root:
@@ -24,6 +24,24 @@ On the active server, as root:
 
    With `--alerts <file>` it tells about problems by e-mail and webhook, see
    [alerts.md](alerts.md).
+
+## Actions
+Each of these is offered to operators only, and only if its option is set:
+
+| Option of `peergate serve` | Action |
+| --- | --- |
+| `--netbird-action-token <file>` | Make and revoke keys for devices and gateways |
+| `--plan <directory>` | Download the script that sets up the gateway of a site |
+| `--backup-recipient <age1...>`, with `--dir` | Make a backup now; needs root for Docker |
+
+- The action token belongs to a second service user, with the role **Admin**: NetBird
+  0.86.0 lets no smaller role make keys. Whoever reads this file controls the whole
+  network. Leave the option out if keys made with `peergate key` are enough.
+- Before an action the console asks for the password, if it was typed more than 15
+  minutes ago. Every action is in the audit log with the name of the operator.
+- A key is shown once. It is neither in the database nor in a log.
+- A backup from the console removes no old ones; the timer does that.
+- Failover and drills are not in the console on purpose (D-006).
 
 ## Open
 The console only answers on the server itself (D-032). From your computer:

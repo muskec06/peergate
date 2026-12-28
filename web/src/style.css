@@ -559,3 +559,74 @@ tbody tr:hover {
     grid-template-columns: 1fr 1fr;
   }
 }
+
+dialog {
+  width: min(30rem, calc(100vw - 2rem));
+  padding: 0;
+  color: inherit;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+dialog::backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+.dialog {
+  display: grid;
+  gap: 1rem;
+  padding: 1.25rem 1.5rem;
+}
+.dialog h2,
+.dialog p,
+.card h2,
+.card p {
+  margin: 0;
+}
+.dialog label,
+.key-form label {
+  display: grid;
+  gap: 0.3rem;
+}
+.dialog-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.6rem;
+}
+.key-form {
+  max-width: 30rem;
+}
+.key-form button {
+  justify-self: start;
+}
+.secret {
+  padding: 0.75rem 1rem;
+  font-size: 1.05rem;
+  overflow-wrap: anywhere;
+  user-select: all;
+  border: 1px dashed var(--accent);
+  border-radius: 8px;
+}
+.command {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.top nav {
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.top nav a,
+.button {
+  white-space: nowrap;
+}

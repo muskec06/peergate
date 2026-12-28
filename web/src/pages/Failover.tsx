@@ -1,6 +1,9 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
+import { ActionDialog, useCan } from "../action";
+import { type BackupRun, startBackup } from "../api";
 import type { Failover, FailoverProblem, FailoverReport } from "../api";
 import { useI18n } from "../i18n";
+import { useSession } from "../session";
 import { LoadError, Notice, PageTitle, Time } from "../ui";
 import { useApi } from "../useApi";
 
@@ -26,6 +29,9 @@ const files: Record<FailoverProblem, string> = {
 
 export function FailoverPage() {
   const { t } = useI18n();
+  const can = useCan("backup");
+  const { state } = useSession();
+  const operator = state.kind === "in" && state.me.role === "operator";
   const { data, error, reload } = useApi<Failover>("failover");
   return (
     <>
@@ -34,7 +40,58 @@ export function FailoverPage() {
       {data && !data.configured && <Notice tone="info">{t("failover.notConfigured")}</Notice>}
       {data?.configured && !data.report && <p className="muted">{t("failover.pending")}</p>}
       {data?.report && <Report r={data.report} />}
+      {data?.report?.active && can && <BackupNow run={data.run} reload={reload} />}
+      {data?.report?.active && operator && <Drill />}
     </>
+  );
+}
+
+function BackupNow({ run, reload }: { run: BackupRun | null; reload: () => void }) {
+  const { t } = useI18n();
+  const [asking, setAsking] = useState(false);
+  const running = run !== null && run.finished === null;
+  return (
+    <section>
+      <h2>{t("backup.title")}</h2>
+      {running && <Notice tone="info">{t("backup.running", { by: run.by })}</Notice>}
+      {run?.finished && run.failed && <Notice tone="bad">{t("backup.failed")}</Notice>}
+      {run?.finished && !run.failed && (
+        <p>
+          {t("backup.done", { by: run.by })} <Time iso={run.finished} />
+        </p>
+      )}
+      <button type="button" className="button" disabled={running} onClick={() => setAsking(true)}>
+        {t("backup.start")}
+      </button>
+      {asking && (
+        <ActionDialog
+          title={t("backup.start")}
+          submit="backup.start"
+          close={() => setAsking(false)}
+          run={async () => {
+            await startBackup();
+            reload();
+          }}
+        >
+          <p>{t("backup.text")}</p>
+        </ActionDialog>
+      )}
+    </section>
+  );
+}
+
+const verifyCommand = "peergate restore --verify --file BACKUP --key KEYFILE";
+
+/** A drill needs people at both servers, so there is no button for it (D-006). */
+function Drill() {
+  const { t } = useI18n();
+  return (
+    <section>
+      <h2>{t("drill.title")}</h2>
+      <p>{t("drill.text")}</p>
+      <pre className="command">{verifyCommand}</pre>
+      <p className="muted small">{t("failover.readMore", { file: "docs/deploy/failover.md" })}</p>
+    </section>
   );
 }
 

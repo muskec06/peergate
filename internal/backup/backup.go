@@ -47,6 +47,7 @@ type Options struct {
 	Project   string // Compose project name
 	Recipient string // public key (age1...) the backup is encrypted to
 	Keep      Retention
+	KeepAll   bool // remove nothing, leave that to the next run without it
 
 	Docker compose.Docker   // nil means the docker command
 	Now    func() time.Time // nil means time.Now
@@ -72,6 +73,20 @@ type Part struct {
 
 const formatVersion = 1
 
+func parseRecipient(key string) (*age.X25519Recipient, error) {
+	recipient, err := age.ParseX25519Recipient(key)
+	if err != nil {
+		return nil, errors.New("the recipient is not a public key (age1...); create one with: peergate backup keygen")
+	}
+	return recipient, nil
+}
+
+// CheckRecipient returns an error if key is not a public key for backups.
+func CheckRecipient(key string) error {
+	_, err := parseRecipient(key)
+	return err
+}
+
 // Run makes a backup, removes the ones no longer needed and records the result
 // in the deployment directory. The server keeps running.
 func Run(ctx context.Context, o Options) (State, error) {
@@ -82,9 +97,9 @@ func Run(ctx context.Context, o Options) (State, error) {
 		o.Now = time.Now
 	}
 	// Problems with the call itself are not recorded: no backup was tried.
-	recipient, err := age.ParseX25519Recipient(o.Recipient)
+	recipient, err := parseRecipient(o.Recipient)
 	if err != nil {
-		return State{}, errors.New("the recipient is not a public key (age1...); create one with: peergate backup keygen")
+		return State{}, err
 	}
 	info, err := deploy.Load(o.Dir)
 	if err != nil {
@@ -107,7 +122,9 @@ func Run(ctx context.Context, o Options) (State, error) {
 	if err == nil {
 		// Only after a success: a failing backup must never cost an old one.
 		st.LastSuccess = st.Started
-		st.Removed, err = prune(o.Out, info.Domain, o.Keep, st.Started)
+		if !o.KeepAll {
+			st.Removed, err = prune(o.Out, info.Domain, o.Keep, st.Started)
+		}
 		if err != nil {
 			err = fmt.Errorf("backup written, but removing old ones failed: %w", err)
 		}

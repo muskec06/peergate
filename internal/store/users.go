@@ -204,8 +204,8 @@ func (s *Store) Login(ctx context.Context, name, password string) (User, string,
 			return err
 		}
 		// The password or the lock may have changed while it was compared.
-		res, err := tx.ExecContext(ctx, `INSERT INTO sessions (hash, user_id, created, used)
-			SELECT ?, id, ?, ? FROM users WHERE id = ? AND password = ? AND NOT disabled`, hashToken(token), now, now, u.ID, stored)
+		res, err := tx.ExecContext(ctx, `INSERT INTO sessions (hash, user_id, created, used, confirmed)
+			SELECT ?, id, ?, ?, ? FROM users WHERE id = ? AND password = ? AND NOT disabled`, hashToken(token), now, now, now, u.ID, stored)
 		if err != nil {
 			return err
 		}
@@ -241,6 +241,40 @@ func (s *Store) SessionUser(ctx context.Context, token string, active bool) (Use
 		}
 	}
 	return u, nil
+}
+
+// Confirmed returns when the password of a session was typed for the last time.
+func (s *Store) Confirmed(ctx context.Context, token string) (time.Time, error) {
+	var at int64
+	err := s.db.QueryRowContext(ctx, "SELECT confirmed FROM sessions WHERE hash = ?", hashToken(token)).Scan(&at)
+	return time.Unix(at, 0).UTC(), err
+}
+
+// Confirm notes that the user of a session has typed the password again. It
+// returns ErrLogin if the password is wrong.
+func (s *Store) Confirm(ctx context.Context, token, password string) error {
+	if len(password) > 1024 {
+		return ErrLogin
+	}
+	var stored string
+	err := s.db.QueryRowContext(ctx, `SELECT u.password FROM sessions s JOIN users u ON u.id = s.user_id
+		WHERE s.hash = ? AND NOT u.disabled`, hashToken(token)).Scan(&stored)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	if err != nil || !checkPassword(password, stored) {
+		return ErrLogin
+	}
+	// The password may have changed while it was compared.
+	res, err := s.db.ExecContext(ctx, `UPDATE sessions SET confirmed = ? WHERE hash = ? AND user_id IN
+		(SELECT id FROM users WHERE password = ? AND NOT disabled)`, s.now().Unix(), hashToken(token), stored)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return errors.Join(ErrLogin, err)
+	}
+	return nil
 }
 
 // Logout ends a session.

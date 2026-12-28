@@ -110,16 +110,21 @@ func (w *Watcher) Run(ctx context.Context, interval time.Duration) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
-		if r := w.Look(ctx); ctx.Err() == nil {
-			w.mu.Lock()
-			w.last = &r
-			w.mu.Unlock()
-		}
+		w.Update(ctx)
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
 		}
+	}
+}
+
+// Update makes a new report the current one.
+func (w *Watcher) Update(ctx context.Context) {
+	if r := w.Look(ctx); ctx.Err() == nil {
+		w.mu.Lock()
+		w.last = &r
+		w.mu.Unlock()
 	}
 }
 

@@ -29,6 +29,12 @@ const known: Record<string, Key> = {
   offline: "error.offline",
   not_found: "error.not_found",
   forbidden: "error.forbidden",
+  wrong_password: "error.wrong_password",
+  netbird_failed: "error.netbird_failed",
+  not_applied: "error.not_applied",
+  foreign_key: "error.foreign_key",
+  already_running: "error.already_running",
+  not_active: "error.not_active",
 };
 
 export function useErrorText() {

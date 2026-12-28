@@ -1,7 +1,9 @@
 // Types and calls of the API of peergate (internal/api).
 
 export type Role = "viewer" | "operator";
-export type Me = { name: string; role: Role; version: string };
+export type Me = { name: string; role: Role; version: string; can: Action[] };
+/** What the user may do here; the API decides, the console only hides the rest. */
+export type Action = "keys" | "gateway_script" | "backup";
 
 export type Problem = "" | "unreachable" | "token_rejected" | "bad_answer" | "not_configured";
 export type Source = { synced: string | null; problem: Problem };
@@ -85,7 +87,13 @@ export type FailoverReport = {
   standby: { name: string; last_seen: string | null; copied: string | null; cert_expires: string | null };
   cert_expires: string | null;
 };
-export type Failover = { configured: boolean; report: FailoverReport | null };
+export type BackupRun = { by: string; started: string; finished: string | null; failed: boolean };
+export type Failover = { configured: boolean; report: FailoverReport | null; run: BackupRun | null };
+
+export type KeyKind = "gateway" | "role";
+export type SetupKey = { id: string; name: string; own: boolean; state: string; used: number; limit: number; expires: string; groups: string[] };
+export type Keys = { server: string; sites: string[]; roles: string[]; keys: SetupKey[] };
+export type NewKey = { secret: string; key: SetupKey };
 
 export type HealthProblem = {
   id: number;
@@ -139,3 +147,7 @@ async function call<T>(method: string, path: string, body?: unknown, signal?: Ab
 export const get = <T>(path: string, signal?: AbortSignal, poll = false) => call<T>("GET", path, undefined, signal, poll);
 export const login = (name: string, password: string) => call<Me>("POST", "login", { name, password });
 export const logout = () => call<void>("POST", "logout");
+export const confirmPassword = (password: string) => call<void>("POST", "confirm", { password });
+export const makeKey = (key: { kind: KeyKind; id: string; days: number; uses: number }) => call<NewKey>("POST", "keys", key);
+export const revokeKey = (id: string) => call<SetupKey>("POST", `keys/${encodeURIComponent(id)}/revoke`);
+export const startBackup = () => call<BackupRun>("POST", "backup");

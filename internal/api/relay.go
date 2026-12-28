@@ -21,7 +21,7 @@ func (s *Server) relayTraffic(w http.ResponseWriter, r *http.Request) {
 	}{Configured: s.relay != nil, Months: months}
 	if s.relay != nil {
 		out.State = s.relay.Current()
-		if u := r.Context().Value(userKey{}).(store.User); out.State != nil && out.State.Error != "" && u.Role != store.Operator {
+		if u := userOf(r); out.State != nil && out.State.Error != "" && u.Role != store.Operator {
 			state := *out.State
 			state.Error = "unreachable"
 			out.State = &state

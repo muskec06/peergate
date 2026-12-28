@@ -130,11 +130,11 @@ func TestFailover(t *testing.T) {
 		data, _ := io.ReadAll(resp.Body)
 		return strings.TrimSpace(string(data))
 	}
-	if got := get(); got != `{"configured":false,"report":null}` {
+	if got := get(); got != `{"configured":false,"report":null,"run":null}` {
 		t.Error(got)
 	}
 	s.ready = readiness.New(t.TempDir(), t.TempDir())
-	if got := get(); got != `{"configured":true,"report":null}` {
+	if got := get(); got != `{"configured":true,"report":null,"run":null}` {
 		t.Error(got)
 	}
 	ctx, cancel := context.WithCancel(t.Context())

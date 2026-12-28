@@ -54,14 +54,17 @@ type Server struct {
 	netbird *inventory.Syncer  // nil without access to NetBird
 	relay   *relay.Watcher     // nil without a relay on this machine
 	ready   *readiness.Watcher // nil without a deployment on this machine
+	actions Actions
+	backups backupRun
+	now     func() time.Time
 	handler http.Handler
 }
 
 // New returns the API on top of a store. Without netbird it has no devices,
-// without ready it knows nothing about backups and
-// the standby, without relay nothing about its traffic.
-func New(s *store.Store, netbird *inventory.Syncer, ready *readiness.Watcher, relay *relay.Watcher, log *slog.Logger) *Server {
-	srv := &Server{store: s, log: log, logins: newLimiter(), netbird: netbird, ready: ready, relay: relay}
+// without ready it knows nothing about backups and the standby, without relay
+// nothing about its traffic.
+func New(s *store.Store, netbird *inventory.Syncer, ready *readiness.Watcher, relay *relay.Watcher, actions Actions, log *slog.Logger) *Server {
+	srv := &Server{store: s, log: log, logins: newLimiter(), netbird: netbird, ready: ready, relay: relay, actions: actions, now: time.Now}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, "ok\n") })
 	mux.HandleFunc("POST /api/v1/login", srv.login)
@@ -76,6 +79,12 @@ func New(s *store.Store, netbird *inventory.Syncer, ready *readiness.Watcher, re
 	mux.HandleFunc("GET /api/v1/devices/{id}", srv.as(store.Viewer, srv.device))
 	mux.HandleFunc("GET /api/v1/sites", srv.as(store.Viewer, srv.sites))
 	mux.HandleFunc("GET /api/v1/sites/{id}", srv.as(store.Viewer, srv.site))
+	mux.HandleFunc("POST /api/v1/confirm", srv.as(store.Operator, srv.confirm))
+	mux.HandleFunc("GET /api/v1/keys", srv.as(store.Operator, srv.keys))
+	mux.HandleFunc("POST /api/v1/keys", srv.acting(srv.newKey))
+	mux.HandleFunc("POST /api/v1/keys/{id}/revoke", srv.acting(srv.revokeKey))
+	mux.HandleFunc("GET /api/v1/sites/{id}/gateway-script", srv.as(store.Operator, srv.gatewayScript))
+	mux.HandleFunc("POST /api/v1/backup", srv.acting(srv.startBackup))
 	mux.Handle("/", web.Handler())
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		srv.fail(w, http.StatusNotFound, codeNotFound, "there is nothing here")
@@ -161,12 +170,25 @@ type userJSON struct {
 	Name    string     `json:"name"`
 	Role    store.Role `json:"role"`
 	Version string     `json:"version"` // of peergate
+	Can     []string   `json:"can"`     // actions
 }
 
-func toJSON(u store.User) userJSON { return userJSON{u.Name, u.Role, version.String()} }
+func (s *Server) toJSON(u store.User) userJSON {
+	return userJSON{u.Name, u.Role, version.String(), s.actions.offered(u)}
+}
+
+// mayTry answers the request if there were too many wrong passwords.
+func (s *Server) mayTry(w http.ResponseWriter, name, address string) bool {
+	wait := s.logins.try(name, address)
+	if wait > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(int(wait/time.Second)+1))
+		s.fail(w, http.StatusTooManyRequests, codeTooMany, "too many failed logins; wait")
+	}
+	return wait <= 0
+}
 
 func (s *Server) me(w http.ResponseWriter, r *http.Request) {
-	s.reply(w, http.StatusOK, toJSON(r.Context().Value(userKey{}).(store.User)))
+	s.reply(w, http.StatusOK, s.toJSON(userOf(r)))
 }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
@@ -180,9 +202,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	// Anything may be typed as name; it goes into the log and the limiter.
 	in.Name = short(strings.ToLower(strings.TrimSpace(in.Name)))
 	address := clientAddress(r)
-	if wait := s.logins.try(in.Name, address); wait > 0 {
-		w.Header().Set("Retry-After", strconv.Itoa(int(wait/time.Second)+1))
-		s.fail(w, http.StatusTooManyRequests, codeTooMany, "too many failed logins; wait")
+	if !s.mayTry(w, in.Name, address) {
 		return
 	}
 	u, token, err := s.store.Login(r.Context(), in.Name, in.Password)
@@ -207,7 +227,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	setCookie(w, token, 0)
-	s.reply(w, http.StatusOK, toJSON(u))
+	s.reply(w, http.StatusOK, s.toJSON(u))
 }
 
 func short(name string) string {

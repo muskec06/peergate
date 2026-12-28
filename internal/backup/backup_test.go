@@ -289,6 +289,18 @@ func TestRetention(t *testing.T) {
 	}
 }
 
+func TestKeepAll(t *testing.T) {
+	o, _ := setup(t)
+	old := fileName(domain, start.AddDate(-1, 0, 0))
+	if err := errors.Join(os.MkdirAll(o.Out, 0o700), os.WriteFile(filepath.Join(o.Out, old), nil, 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	o.KeepAll = true
+	if st, err := Run(t.Context(), o); err != nil || len(st.Removed) > 0 || !slices.Contains(names(t, o.Out), old) {
+		t.Errorf("removed %v, left %v, %v", st.Removed, names(t, o.Out), err)
+	}
+}
+
 func TestPruneTouchesOnlyOwnBackups(t *testing.T) {
 	dir := t.TempDir()
 	old := start.AddDate(-1, 0, 0)

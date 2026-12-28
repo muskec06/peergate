@@ -25,6 +25,11 @@ const (
 // ownKey begins the names of all keys that peergate made.
 const ownKey = "peergate "
 
+var (
+	ErrNoGroup = errors.New("NetBird has no such group; is the network plan applied?")
+	ErrForeign = errors.New("the key was not made by peergate; revoke it in the dashboard")
+)
+
 // Limits of a key. NetBird does not accept less than a day.
 const (
 	MaxDays = 30
@@ -65,7 +70,7 @@ func NewKey(ctx context.Context, c *netbird.Client, kind Kind, id, actor string,
 		}
 	}
 	if len(ids) != 1 {
-		return "", Key{}, fmt.Errorf("NetBird has %d groups %q; is the network plan applied?", len(ids), name)
+		return "", Key{}, fmt.Errorf("%d groups %q: %w", len(ids), name, ErrNoGroup)
 	}
 	req := netbird.CreateSetupKeyRequest{
 		Name: fmt.Sprintf("%s%s %s by %s", ownKey, kind, id, actor), Type: netbird.SetupKeyReusable,
@@ -115,6 +120,25 @@ func Keys(ctx context.Context, c *netbird.Client) ([]Key, error) {
 	return out, nil
 }
 
+// Targets returns for which sites and roles a key can be made.
+func Targets(ctx context.Context, c *netbird.Client) (sites, roles []string, err error) {
+	groups, err := c.ListGroups(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	sites, roles = []string{}, []string{}
+	for _, g := range groups {
+		if id, ok := strings.CutPrefix(g.Name, plan.GatewayPrefix); ok {
+			sites = append(sites, id)
+		} else if id, ok := strings.CutPrefix(g.Name, plan.RolePrefix); ok {
+			roles = append(roles, id)
+		}
+	}
+	slices.Sort(sites)
+	slices.Sort(roles)
+	return sites, roles, nil
+}
+
 // Revoke ends a key that peergate made. Devices that used it stay.
 func Revoke(ctx context.Context, c *netbird.Client, id string) (Key, error) {
 	k, err := c.GetSetupKey(ctx, id)
@@ -122,7 +146,7 @@ func Revoke(ctx context.Context, c *netbird.Client, id string) (Key, error) {
 		return Key{}, err
 	}
 	if !strings.HasPrefix(k.Name, ownKey) {
-		return Key{}, fmt.Errorf("the key %q was not made by peergate; revoke it in the dashboard", k.Name)
+		return Key{}, fmt.Errorf("%q: %w", k.Name, ErrForeign)
 	}
 	req := k.Request()
 	req.Revoked = true

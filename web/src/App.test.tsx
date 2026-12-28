@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "./App";
@@ -53,7 +53,7 @@ const report: FailoverReport = {
   standby: { name: "relay-2.example.com", last_seen: "2026-12-28T08:30:00Z", copied: "2026-12-28T06:15:00Z", cert_expires: "2027-02-20T00:00:00Z" },
   cert_expires: "2027-02-20T00:00:00Z",
 };
-const me = { name: "ayse", role: "viewer", version: "test" };
+const me = { name: "ayse", role: "viewer", version: "test", can: [] as string[] };
 
 type Answer = [status: number, body: unknown] | "offline";
 
@@ -67,7 +67,7 @@ function server(answers: Record<string, Answer>) {
     "GET devices": [200, { source, total: 120, items: [device] }],
     "GET sites/konya": [200, { source, site: site("konya", "Konya", "down"), access: [rule] }],
     "GET devices/p1": [200, { source, device, reaches: [rule], reached_by: [], history: [{ time: "2026-12-28T09:00:00Z", connected: false }] }],
-    "GET failover": [200, { configured: true, report }],
+    "GET failover": [200, { configured: true, report, run: null }],
     "GET relay": [200, { configured: true, state: { time: "2026-12-28T09:00:00Z", error: "", active: 4 }, months: [{ month: "2026-12", sent: 2.5e9, received: 1e9 }] }],
     ...answers,
   };
@@ -216,6 +216,54 @@ describe("pages", () => {
     expect(await screen.findByText(/Şu an 4 cihazın/)).toBeTruthy();
     expect(screen.getByText("Aralık 2026")).toBeTruthy();
     expect(screen.getByText(/2,5 GB gönderildi, 1 GB alındı/)).toBeTruthy();
+  });
+
+  it("makes a key after the password, shows it once and revokes it", async () => {
+    const key = { id: "k1", name: "peergate gateway konya by ayse", own: true, state: "valid", used: 0, limit: 1, expires: "2026-12-29T09:00:00Z", groups: [] };
+    const { all, calls } = server({
+      "GET me": [200, { ...me, role: "operator", can: ["keys"] }],
+      "GET keys": [200, { server: "https://netbird.example.com", sites: ["konya"], roles: ["engineers"], keys: [key, { ...key, id: "k2", name: "by hand", own: false }] }],
+      "POST keys": [403, { error: { code: "confirm_password" } }],
+      "POST confirm": [403, { error: { code: "wrong_password" } }],
+      "POST keys/k1/revoke": [200, { ...key, state: "revoked" }],
+    });
+    const user = open("/");
+    await user.click(await screen.findByRole("link", { name: "Cihaz ekle" }));
+    await user.selectOptions(await screen.findByLabelText("Ne ekleniyor?"), "gateway");
+    await user.selectOptions(screen.getByLabelText("Saha"), "konya");
+    await user.click(screen.getByRole("button", { name: "Anahtar oluştur" }));
+    expect(calls).not.toContain("POST keys");
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByText("konya sahasının ağ geçidi")).toBeTruthy();
+    await user.click(dialog.getByRole("button", { name: "Anahtar oluştur" }));
+    await user.type(await dialog.findByLabelText("Parolanızı yeniden yazın"), "wrong{Enter}");
+    expect((await dialog.findByRole("alert")).textContent).toBe("Parola yanlış.");
+    all["POST confirm"] = [204, null];
+    all["POST keys"] = [201, { secret: "THE-SECRET-KEY", key }];
+    await user.type(dialog.getByLabelText("Parolanızı yeniden yazın"), "right{Enter}");
+    expect(await screen.findByText("THE-SECRET-KEY")).toBeTruthy();
+    expect(location.href + JSON.stringify(history.state) + JSON.stringify({ ...localStorage })).not.toContain("SECRET");
+    await user.click(screen.getByRole("button", { name: "Bitti" }));
+    expect(screen.queryByText("THE-SECRET-KEY")).toBeNull();
+    // Only the one that peergate made can be ended here.
+    await user.click(screen.getByRole("button", { name: "İptal et" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "İptal et" }));
+    await waitFor(() => expect(calls).toContain("POST keys/k1/revoke"));
+  });
+
+  it("offers a viewer no actions, and an operator a backup", async () => {
+    const { all } = server({ "POST backup": [202, { by: "ayse", started: "2026-12-28T09:00:00Z", finished: null, failed: false }] });
+    const user = open("/failover");
+    expect(await screen.findByText("netbird.example.com", { exact: false })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Yedek al" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Cihaz ekle" })).toBeNull();
+    cleanup();
+    all["GET me"] = [200, { ...me, role: "operator", can: ["backup"] }];
+    open("/failover");
+    await user.click(await screen.findByRole("button", { name: "Yedek al" }));
+    all["GET failover"] = [200, { configured: true, report, run: { by: "ayse", started: "2026-12-28T09:00:00Z", finished: null, failed: false } }];
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Yedek al" }));
+    expect(await screen.findByText("Yedek alınıyor (ayse başlattı).")).toBeTruthy();
   });
 
   it("lists what is wrong and leads to it", async () => {

@@ -3,7 +3,7 @@
 # away and comes back, seen by the API and in a browser. Needs the lab
 # (scripts/lab.sh up), the sites of scripts/plan-test.sh and a built console; the
 # browser is Chrome, or the one in CHROMIUM. The database stays in
-# data/serve-test. Command output: /tmp/serve-test.log.
+# data/serve-test. An operator also makes and revokes a key. Command output: /tmp/serve-test.log.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -38,8 +38,12 @@ password=$(openssl rand -hex 16)
 # The console needs no more than a service user with the role auditor.
 user=$(api GET "$nb/users?service_user=true" | jq -r '[.[] | select(.name == "peergate-read")][0].id // empty')
 [ -n "$user" ] || user=$(api POST "$nb/users" '{"name":"peergate-read","role":"auditor","is_service_user":true,"auto_groups":[]}' | jq -r .id)
+# NetBird 0.86.0 lets only the role admin make keys, not network_admin.
+admin=$(api GET "$nb/users?service_user=true" | jq -r '[.[] | select(.name == "peergate-act")][0].id // empty')
+[ -n "$admin" ] || admin=$(api POST "$nb/users" '{"name":"peergate-act","role":"admin","is_service_user":true,"auto_groups":[]}' | jq -r .id)
 (
   umask 077
+  api POST "$nb/users/$admin/tokens" "{\"name\":\"serve-test $(date +%s)\",\"expires_in\":1}" | jq -r .plain_token >"$work/action-token"
   api POST "$nb/users/$user/tokens" "{\"name\":\"serve-test $(date +%s)\",\"expires_in\":1}" | jq -r .plain_token >"$work/token"
 )
 
@@ -76,7 +80,7 @@ trap 'kill "$receiver"' EXIT
 told() { [ "$(xargs <"$work/alerts.txt")" = "$1" ]; }
 metrics=http://$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$(dc ps -q netbird-server)"):9090/metrics
 run() {
-  "$work/peergate" serve --db "$db" --listen "${console#http://}" --netbird-url "$LAB_API_URL" --netbird-token "$work/token" --interval 1s --problem-delay 3s --relay-metrics "$metrics" --alerts "$work/alerts.yaml" >>"$log" 2>&1 &
+  "$work/peergate" serve --db "$db" --listen "${console#http://}" --netbird-url "$LAB_API_URL" --netbird-token "$work/token" --netbird-action-token "$work/action-token" --interval 1s --problem-delay 3s --relay-metrics "$metrics" --alerts "$work/alerts.yaml" >>"$log" 2>&1 &
   server=$!
   for _ in $(seq 50); do curl -sf --noproxy '*' "$console/healthz" >>"$log" 2>&1 && break || sleep 0.1; done
 }
@@ -120,6 +124,11 @@ dc start client-b >>"$log" 2>&1
 wait_for 60 netbird-server "client-b to be shown as connected again" connected true
 id=$(ask "devices?q=lab-client-b" | jq -r '.items[0].id')
 ask "devices/$id" | jq -e '[.history[].connected] == [true, false, true]' >>"$log" || die "history"
+# An operator makes a key in the browser and revokes it.
+secret=$(cd web && node e2e/make-key.mjs "http://localhost:${console##*:}" ayse "$site" 2>>"$log" <<<"$password") || die "the browser made no key"
+ask keys | jq -e '[.keys[] | select(.name | endswith(" by ayse"))] | length > 0 and all(.state == "revoked")' >>"$log" || die "the key was not revoked"
+ask audit | jq -e '[.entries[] | select(.actor == "ayse" and (.action | startswith("setup_key.")))] | length >= 4' >>"$log" || die "the key is not in the audit log"
+! grep -qF -e "$secret" "$log" "$db" "$db-wal" 2>/dev/null || die "the key is in the log or in the database"
 ask audit | jq -e 'any(.entries[]; .action == "user.add") and any(.entries[]; .action == "login")' >>"$log" || die "audit log"
 wait_for 20 netbird-server "the problem to be closed" problem closed
 [ "$(problem closed)" = "$before" ] || die "another problem was closed"
@@ -129,6 +138,6 @@ browser=
 
 kill "$server"
 wait "$server" || die "peergate did not end cleanly"
-! grep -qF -e "$password" -e "$(cat "$work/token")" "$log" || die "a secret is in the log"
+! grep -qF -e "$password" -e "$(cat "$work/token")" -e "$(cat "$work/action-token")" "$log" || die "a secret is in the log"
 wait_for 60 client-a "client-a to reach client-b again" client_connected client-a
 echo "serve-test: passed in ${SECONDS}s"

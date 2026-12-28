@@ -25,7 +25,7 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// As in the report of failover. Why NetBird cannot be read is no secret.
-	if u := r.Context().Value(userKey{}).(store.User); u.Role != store.Operator {
+	if u := userOf(r); u.Role != store.Operator {
 		for _, list := range [][]health.Problem{open, closed} {
 			for i := range list {
 				if list[i].Code != health.NetBirdProblem {

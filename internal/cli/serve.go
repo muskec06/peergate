@@ -23,6 +23,7 @@ import (
 	"github.com/muskec06/peergate/internal/alert"
 	"github.com/muskec06/peergate/internal/api"
 	"github.com/muskec06/peergate/internal/audit"
+	"github.com/muskec06/peergate/internal/backup"
 	"github.com/muskec06/peergate/internal/deploy"
 	"github.com/muskec06/peergate/internal/health"
 	"github.com/muskec06/peergate/internal/inventory"
@@ -57,6 +58,10 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	tokenFile := fs.String("netbird-token", "", "`file` with an API token of a service user with the role auditor")
 	dir := fs.String("dir", "", "deployment `directory` on this server, to show the state of backups and standby")
 	backups := fs.String("backups", "/var/backups/peergate", "`directory` with the backups of this server")
+	planDir := fs.String("plan", "", "`directory` with the network plan, to offer the scripts of gateways to operators")
+	actionToken := fs.String("netbird-action-token", "", "`file` with an API token of a service user with the role admin, to offer keys to operators")
+	recipient := fs.String("backup-recipient", "", "public `key` (age1...), to offer backups to operators; needs --dir")
+	project := fs.String("project", backup.DefaultProject, "Compose project `name` of the deployment")
 	interval := fs.Duration("interval", 30*time.Second, "time between two looks at NetBird")
 	relayURL := fs.String("relay-metrics", "", "`address` of the metrics of the relay (default with --dir "+relay.DefaultURL+")")
 	alerts := fs.String("alerts", "", "configuration `file` of e-mail and webhook, see docs/alerts.md")
@@ -67,7 +72,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		}
 		return 2
 	}
-	if fs.NArg() > 0 || (*netbirdURL == "") != (*tokenFile == "") || *interval < time.Second || *delay < 0 {
+	if fs.NArg() > 0 || (*netbirdURL == "") != (*tokenFile == "") || *actionToken != "" && *netbirdURL == "" || *recipient != "" && *dir == "" || *interval < time.Second || *delay < 0 {
 		fs.Usage()
 		return 2
 	}
@@ -105,6 +110,34 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 			return fail(err)
 		}
 	}
+	actions := api.Actions{Plan: *planDir, Server: *netbirdURL}
+	if *actionToken != "" {
+		token, err := readSecret(*actionToken)
+		if err != nil {
+			return fail(err)
+		}
+		actions.NetBird = func(actor string) (*netbird.Client, error) {
+			return netbird.New(netbird.Config{BaseURL: *netbirdURL, Token: token, Auditor: &audit.Log{Sink: s, Actor: actor, Server: *netbirdURL}})
+		}
+		if _, err := actions.NetBird(""); err != nil {
+			return fail(err)
+		}
+	}
+	if *recipient != "" {
+		if err := backup.CheckRecipient(*recipient); err != nil {
+			return fail(err)
+		}
+		actions.Backup = func(ctx context.Context) error {
+			if skip, err := inactive(*dir); err != nil {
+				return err
+			} else if skip {
+				return api.ErrInactive
+			}
+			// The timer knows for how long backups are kept, this does not.
+			_, err := backup.Run(ctx, backup.Options{Dir: *dir, Out: *backups, Project: *project, Recipient: *recipient, KeepAll: true, Keep: backup.DefaultRetention})
+			return err
+		}
+	}
 	var sender *alert.Sender
 	if *alerts != "" {
 		if sender, err = alert.Load(*alerts, readSecret, log); err != nil {
@@ -121,6 +154,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	defer running.Wait()
 	watching, cancel := context.WithCancel(ctx)
 	defer cancel()
+	actions.Run = func(f func(context.Context)) { running.Go(func() { f(watching) }) }
 	if syncer != nil {
 		running.Go(func() { syncer.Run(watching, *interval) })
 	}
@@ -155,7 +189,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	}
 	running.Go(func() { checker.Run(watching, *interval) })
 	server := &http.Server{
-		Handler:           api.New(s, syncer, ready, traffic, log),
+		Handler:           api.New(s, syncer, ready, traffic, actions, log),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      60 * time.Second,

@@ -86,11 +86,12 @@ func (s *Server) failover(w http.ResponseWriter, r *http.Request) {
 	out := struct {
 		Configured bool              `json:"configured"`
 		Report     *readiness.Report `json:"report"` // null until the first look is done
-	}{Configured: s.ready != nil}
+		Run        *backupJSON       `json:"run"`    // the last backup that was started in the console
+	}{Configured: s.ready != nil, Run: s.backups.current()}
 	if s.ready != nil {
 		out.Report = s.ready.Current()
 		// The texts of errors may tell more about the server than a viewer needs.
-		if u := r.Context().Value(userKey{}).(store.User); out.Report != nil && u.Role != store.Operator {
+		if u := userOf(r); out.Report != nil && u.Role != store.Operator {
 			report := *out.Report
 			report.Error, report.Backup.Error = "", ""
 			out.Report = &report

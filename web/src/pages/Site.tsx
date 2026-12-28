@@ -1,3 +1,4 @@
+import { useCan } from "../action";
 import type { SiteDetails } from "../api";
 import { useI18n } from "../i18n";
 import { Link } from "../router";
@@ -8,6 +9,7 @@ import { AccessRules } from "./Access";
 export function SitePage({ id }: { id: string }) {
   const { t } = useI18n();
   const { data, error, reload } = useApi<SiteDetails>(`sites/${encodeURIComponent(id)}`);
+  const can = useCan("gateway_script");
   const site = data?.site;
   return (
     <>
@@ -86,6 +88,15 @@ export function SitePage({ id }: { id: string }) {
               </div>
             )}
           </section>
+          {can && (
+            <section>
+              <h2>{t("site.newGateway")}</h2>
+              <p>{t("site.newGatewayText")}</p>
+              <a className="button" href={`/api/v1/sites/${encodeURIComponent(id)}/gateway-script`} download={`gateway-${id}.sh`}>
+                {t("site.script")}
+              </a>
+            </section>
+          )}
           <AccessRules title={t("access.site")} rules={data.access} />
         </>
       )}
