@@ -4,8 +4,8 @@ Each session does the first "pending" or "partial" step in the table below.
 Rules: CLAUDE.md -> "Session routine". When a phase ends, its gate step puts
 the next phase's table here.
 
-**Next step:** phase-2/05-tunnel-survival
-**Report counter:** 0/4 completed steps (interim report at 4; phase report at phase end)
+**Next step:** phase-2/06-gate
+**Report counter:** 1/4 completed steps (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-28-phase-2-interim.md
 **Completed phases:** 0, 1
 
@@ -31,12 +31,19 @@ the next phase's table here.
 | [02-restore](steps/phase-2/02-restore.md) | done | ed18715 |
 | [03-standby-relay](steps/phase-2/03-standby-relay.md) | done | 0711806 |
 | [04-failover](steps/phase-2/04-failover.md) | done | 6494560 |
-| [05-tunnel-survival](steps/phase-2/05-tunnel-survival.md) | pending | |
+| [05-tunnel-survival](steps/phase-2/05-tunnel-survival.md) | done | 1406468 |
 | [06-gate](steps/phase-2/06-gate.md) | pending | |
 
 ## Handover notes (last 3)
 
 Older notes: docs/history/phase-0.md, docs/history/phase-1.md, docs/history/phase-2.md
+
+### phase-2/05-tunnel-survival — done (1406468)
+- What exists: scripts/outage-test.sh (`stop`, `silent`, `always`), deploy/outage-test/clients.yml, scripts/two-servers.sh (shared with failover-test.sh); table in docs/PROJECT.md section 3, "Is it urgent?" in docs/deploy/failover.md.
+- Next step will use: nothing new; Phase 5 needs `restart: unless-stopped` for gateways in containers (the official image ends when the server answers with an error at the start).
+- Run: `scripts/outage-test.sh stop 35` (not in CI)
+- Decision: none. Checked: client and server 0.86.0, official page how-to/lazy-connection.
+- Open/problem: quiet connections close after 15 minutes and cannot reopen while the server is away; with lazy connections off they stay. Whether to turn them off is for Phase 8, with the load test of Phase 7.
 
 ### phase-2/04-failover — done (6494560)
 - What exists: internal/failover (`Open`, `Start`, `Stop`, `Plan`, `Failover`, probe of the other server), `backup.ReplaceData` (loads beside the live databases, then renames), internal/deploy/activation.go (`LoadActivation`, `SaveActivation`, renders traefik/routes.yaml for the state), internal/compose; commands `failover`, `start`, `stop`; `backup --if-active`; docs/deploy/failover.md; drill in scripts/failover-test.sh.
@@ -51,13 +58,6 @@ Older notes: docs/history/phase-0.md, docs/history/phase-1.md, docs/history/phas
 - Run: `scripts/failover-test.sh` (about 45 seconds; log in /tmp/failover-test.log)
 - Decision: D-023, D-024. Checked: NetBird 0.86.0 docs on external relays; with `relays.secret` empty the server uses `NB_AUTH_SECRET`, so config.yaml still holds no secret.
 - Open/problem: relayed clients reconnected 1 to 10 seconds after their relay was gone. Behind Traefik the relay has no QUIC, only WebSocket.
-
-### phase-2/02-restore — done (ed18715)
-- What exists: internal/backup/restore.go (`Restore`, `Verify`, `RestoreOptions`), internal/cli/restore.go, `deploy.RequiredFiles`, `deploy.WriteFile`, `deploy.Images`; restore procedure in docs/deploy/backup.md; install-test.sh destroys the server, restores it and sees both clients return with the same IDs and addresses.
-- Next step will use: `Verify` needs the private key, which the standby does not have; there only name, age and size of a copy can be checked. Step 04 can use the parts of `Restore` that load data into an existing directory.
-- Run: `scripts/install-test.sh` (about 80 seconds)
-- Decision: D-022.
-- Open/problem: the private key is off the servers (D-020), so a failover needs a human who brings it; step 04 has to plan for that. install-test.sh publishes its ports on the Docker bridge address only (deploy/install-test/ports.yml).
 
 ## Tried and rejected
 - (nothing yet)
