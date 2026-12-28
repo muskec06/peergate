@@ -17,3 +17,4 @@ A changed decision is not deleted; append "-> replaced by D-MMM".
 | D-010 | 2026-12-28 | planning | License: proprietary, all rights reserved, copyright Mustafa Keceli; repo public only so GitHub Actions can run, later private | User choice; an open license could not be withdrawn after publication |
 | D-011 | 2026-12-28 | planning | Tests run against a container lab (NetBird server + client containers) locally and in GitHub Actions; real CGNAT relay speed and real DNS failover are user field tests in the pilot | These two cannot be reproduced in CI |
 | D-012 | 2026-12-28 | planning | Repository language is English; replies to the user are Turkish; runbrief is not used | User preference |
+| D-013 | 2026-12-28 | phase-0/02 | Lab pins NetBird 0.86.0 (`scripts/lab.sh`), puts all NetBird stores (main, activity, IdP) in PostgreSQL and keeps client defaults, including lazy connections | Repeatable tests on the setup D-003 describes; an upgrade is a deliberate change |

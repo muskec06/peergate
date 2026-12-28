@@ -15,8 +15,27 @@ jobs:
           go-version-file: go.mod
       - run: go build ./...
       - run: go vet ./...
+      - run: go vet -tags lab ./...
       - name: gofmt
         run: |
           out="$(gofmt -l .)"
           if [ -n "$out" ]; then echo "not gofmt-clean:"; echo "$out"; exit 1; fi
       - run: go test ./...
+
+  lab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: scripts/lab.sh up
+      - run: go test -tags lab ./...
+      - name: lab logs
+        if: failure()
+        run: |
+          tail -n 30 /tmp/lab.log
+          scripts/lab.sh logs
+      - if: always()
+        run: scripts/lab.sh down

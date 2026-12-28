@@ -12,6 +12,11 @@ if command -v go >/dev/null 2>&1; then
 else
   echo "go: MISSING (required)"; fail=1
 fi
+# Cloud session containers ship Docker without a running daemon.
+if [ "$(id -u)" = 0 ] && command -v dockerd >/dev/null 2>&1 && ! docker info >>"$log" 2>&1; then
+  nohup dockerd >/tmp/dockerd.log 2>&1 &
+  for _ in $(seq 15); do docker info >/dev/null 2>&1 && break; sleep 1; done
+fi
 if command -v docker >/dev/null 2>&1 && docker info >>"$log" 2>&1; then
   echo "docker: ok (lab tests can run locally)"
 else

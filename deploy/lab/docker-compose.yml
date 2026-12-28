@@ -1,0 +1,63 @@
+# Local lab only: one NetBird server on PostgreSQL and two clients.
+# Started by scripts/lab.sh, which generates the variables in data/lab/lab.env.
+# No TLS, no public DNS, no real infrastructure.
+name: peergate-lab
+
+x-client: &client
+  image: netbirdio/netbird:${LAB_NETBIRD_VERSION}
+  profiles: [clients]
+  cap_add: [NET_ADMIN]
+  devices: ["/dev/net/tun:/dev/net/tun"]
+  environment: &client-env
+    NB_MANAGEMENT_URL: http://netbird-server:80
+    NB_SETUP_KEY: ${LAB_SETUP_KEY:-}
+    # Userspace WireGuard: CI runners may lack the kernel module.
+    NB_WG_KERNEL_DISABLED: "true"
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: netbird
+      POSTGRES_DB: netbird
+      # No published port; reachable only on the lab network.
+      POSTGRES_HOST_AUTH_METHOD: trust
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./postgres-init.sql:/docker-entrypoint-initdb.d/10-databases.sql:ro
+    healthcheck:
+      # Over TCP: the temporary server that runs the init scripts has no TCP listener.
+      test: ["CMD", "pg_isready", "-q", "-h", "127.0.0.1", "-U", "netbird"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  netbird-server:
+    image: netbirdio/netbird-server:${LAB_NETBIRD_VERSION}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NB_AUTH_SECRET: ${LAB_AUTH_SECRET}
+      NB_STORE_ENCRYPTION_KEY: ${LAB_STORE_ENCRYPTION_KEY}
+      # Lets POST /api/setup return an API token for the first admin.
+      NB_SETUP_PAT_ENABLED: "true"
+      # Otherwise the server downloads GeoLite2 at start and exits if it cannot.
+      NB_DISABLE_GEOLOCATION: "true"
+    ports:
+      - "127.0.0.1:${LAB_API_PORT}:80"
+    volumes:
+      - netbird_data:/var/lib/netbird
+      - ./config.yaml:/etc/netbird/config.yaml:ro
+
+  client-a:
+    <<: *client
+    hostname: lab-client-a
+
+  client-b:
+    <<: *client
+    hostname: lab-client-b
+
+volumes:
+  postgres_data:
+  netbird_data:
