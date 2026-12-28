@@ -45,6 +45,7 @@ Older notes: docs/history/phase-0.md, docs/history/phase-1.md, docs/history/phas
 - Next step will use: machines.yml if the load test needs a server of its own.
 - Run: `scripts/upgrade-test.sh` (removes nothing, prints the command for it)
 - Decision: D-046.
+- Fixed on the way: serve-test failed at times on CI, because the browser asked while the test restarts peergate (web/e2e/watch-site.mjs).
 - Open/problem: NetBird 0.86.1 appeared on 2026-12-28, not taken yet (05-gate decides). Tested only on an empty server: going back with `--replace` on the same one is covered by install-test without a version change.
 
 ### phase-7/02b-emergencies — done (52105e5)

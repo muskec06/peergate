@@ -14,8 +14,10 @@ try {
   const problems = [];
   page.on("pageerror", (error) => problems.push(String(error)));
   page.on("console", (message) => {
-    // The first question, "who am I", is answered with 401.
-    if (message.type() === "error" && !message.text().includes("401")) problems.push(message.text());
+    // The first question, "who am I", is answered with 401. The script restarts
+    // peergate meanwhile; a question in that moment finds nobody.
+    const expected = /401|net::ERR_(CONNECTION_REFUSED|CONNECTION_RESET|EMPTY_RESPONSE)/;
+    if (message.type() === "error" && !expected.test(message.text())) problems.push(message.text());
   });
   await page.goto(url);
   await page.getByLabel("User name").fill(user);
