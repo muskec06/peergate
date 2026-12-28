@@ -16,6 +16,13 @@
 - Decision: none.
 - Open/problem: Actions failed at random because some GitHub runners run their own `outbound-proxy` on 127.0.0.2:443; solved in phase-2/02. The gate run found a race in install-test.sh (after a restart, peers reach each other before management lists them as connected); the script now waits for both. Code that calls Docker Compose must take the project name as an option, because the tests run under other project names than `peergate`.
 
+### phase-1/04-gate — done (e973c40)
+- What exists: step files in docs/steps/phase-2, phase report in docs/reports, Phase 1 table and notes in docs/history/phase-1.md.
+- Next step will use: `deploy.Load(dir)`, `deploy.SecretsName`, the service `postgres` and volume `netbird_data` of the rendered Compose file (project `peergate`), the `commands` map in internal/cli/cli.go; scripts/install-test.sh as the place for an end-to-end check.
+- Run: `scripts/install-test.sh`
+- Decision: none.
+- Open/problem: Actions failed at random because some GitHub runners run their own `outbound-proxy` on 127.0.0.2:443; solved in phase-2/02. The gate run found a race in install-test.sh (after a restart, peers reach each other before management lists them as connected); the script now waits for both. Code that calls Docker Compose must take the project name as an option, because the tests run under other project names than `peergate`.
+
 ### phase-1/03-install-test — done (69cf73a)
 - What exists: scripts/install-test.sh (primary over TLS, two clients through the published ports, one relay-only, restart with kept volumes, standby), scripts/lib.sh shared with lab.sh, deploy/install-test/clients.yml, internal/lab/install_test.go (tag `install`), CI job `install`, docs/deploy/install.md.
 - Next step will use: `scripts/install-test.sh` as one of the gate checks.
