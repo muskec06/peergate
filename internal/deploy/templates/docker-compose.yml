@@ -1,0 +1,107 @@
+# NetBird deployment, role: {{.Role}}. Rendered by "peergate init"; run it again
+# instead of editing this file. Secrets are read from .env in this directory.
+name: peergate
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "50m"
+    max-file: "5"
+
+services:
+  traefik:
+    image: traefik:{{.Versions.Traefik}}
+    restart: unless-stopped
+    networks:
+      edge:
+        # Fixed, because NetBird trusts forwarded headers from this address only.
+        ipv4_address: {{.ProxyIP}}
+    ports:
+      - "80:80"
+      - "443:443"
+    command:
+      - "--log.level=INFO"
+      - "--providers.file.filename=/etc/traefik/dynamic.yaml"
+      - "--entrypoints.web.address=:80"
+      - "--entrypoints.web.http.redirections.entrypoint.to=websecure"
+      - "--entrypoints.web.http.redirections.entrypoint.scheme=https"
+      - "--entrypoints.websecure.address=:443"
+      # Drop headers that only look like forwarded headers (X_Forwarded_For).
+      - "--entrypoints.web.http.aliasHeadersStrategy=delete"
+      - "--entrypoints.websecure.http.aliasHeadersStrategy=delete"
+      # Clients keep gRPC streams and relay connections open for days.
+      - "--entrypoints.websecure.transport.respondingTimeouts.readTimeout=0"
+      - "--entrypoints.websecure.transport.respondingTimeouts.writeTimeout=0"
+      - "--entrypoints.websecure.transport.respondingTimeouts.idleTimeout=0"
+    volumes:
+      - ./traefik.yaml:/etc/traefik/dynamic.yaml:ro
+    logging: *logging
+
+  postgres:
+    image: postgres:{{.Versions.Postgres}}
+    restart: unless-stopped
+    networks: [db]
+    environment:
+      POSTGRES_USER: netbird
+      POSTGRES_DB: netbird
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?missing in .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./postgres-init.sql:/docker-entrypoint-initdb.d/10-databases.sql:ro
+    healthcheck:
+      # Over TCP: the temporary server that runs the init scripts has no TCP listener.
+      test: ["CMD", "pg_isready", "-q", "-h", "127.0.0.1", "-U", "netbird"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    logging: *logging
+
+  netbird-server:
+    image: netbirdio/netbird-server:{{.Versions.NetBird}}
+    restart: unless-stopped
+{{- if .Standby}}
+    # Never started by a plain "docker compose up": two active management
+    # servers would corrupt the network state. A human activates the standby.
+    profiles: [active]
+{{- end}}
+    networks: [edge, db]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NB_AUTH_SECRET: ${NB_AUTH_SECRET:?missing in .env}
+      NB_STORE_ENCRYPTION_KEY: ${NB_STORE_ENCRYPTION_KEY:?missing in .env}
+      NB_IDP_SESSION_COOKIE_ENCRYPTION_KEY: ${NB_IDP_SESSION_COOKIE_ENCRYPTION_KEY:?missing in .env}
+      # Used for all three databases, so that config.yaml holds no password.
+      PGPASSWORD: ${POSTGRES_PASSWORD:?missing in .env}
+      # The server exits at start if it cannot download the GeoLite2 database.
+      NB_DISABLE_GEOLOCATION: "true"
+    ports:
+      - "3478:3478/udp"
+    volumes:
+      - netbird_data:/var/lib/netbird
+      - ./config.yaml:/etc/netbird/config.yaml:ro
+    logging: *logging
+
+  dashboard:
+    image: netbirdio/dashboard:{{.Versions.Dashboard}}
+    restart: unless-stopped
+{{- if .Standby}}
+    profiles: [active]
+{{- end}}
+    networks: [edge]
+    env_file: [dashboard.env]
+    logging: *logging
+
+networks:
+  edge:
+    ipam:
+      config:
+        - subnet: {{.EdgeSubnet}}
+  # No route to the outside.
+  db:
+    internal: true
+
+volumes:
+  postgres_data:
+  netbird_data:

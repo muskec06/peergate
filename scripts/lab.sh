@@ -7,7 +7,8 @@ cd "$(dirname "$0")/.."
 
 log=/tmp/lab.log
 env_file=data/lab/lab.env
-netbird_version=0.86.0
+# Defines NETBIRD_VERSION and POSTGRES_VERSION, the same as in a real deployment.
+. internal/deploy/versions.env
 port="${LAB_API_PORT:-18080}"
 clients=(client-a client-b)
 
@@ -60,7 +61,8 @@ create_env() {
   (
     umask 077
     cat >"$env_file" <<EOF
-LAB_NETBIRD_VERSION=$netbird_version
+LAB_NETBIRD_VERSION=$NETBIRD_VERSION
+LAB_POSTGRES_VERSION=$POSTGRES_VERSION
 LAB_API_PORT=$port
 LAB_API_URL=http://127.0.0.1:$port
 LAB_AUTH_SECRET=$(openssl rand -hex 32)

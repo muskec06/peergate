@@ -2,6 +2,8 @@ package cli
 
 import (
 	"bytes"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -25,7 +27,8 @@ func TestHelpListsCommands(t *testing.T) {
 		if code != 0 {
 			t.Fatalf("args=%v code=%d", args, code)
 		}
-		for name := range planned {
+		names := slices.Concat(slices.Collect(maps.Keys(planned)), slices.Collect(maps.Keys(commands)))
+		for _, name := range names {
 			if !strings.Contains(out, name) {
 				t.Errorf("args=%v: help does not list %q", args, name)
 			}

@@ -16,7 +16,7 @@ x-client: &client
 
 services:
   postgres:
-    image: postgres:17-alpine
+    image: postgres:${LAB_POSTGRES_VERSION}
     environment:
       POSTGRES_USER: netbird
       POSTGRES_DB: netbird
@@ -24,7 +24,7 @@ services:
       POSTGRES_HOST_AUTH_METHOD: trust
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./postgres-init.sql:/docker-entrypoint-initdb.d/10-databases.sql:ro
+      - ../../internal/deploy/templates/postgres-init.sql:/docker-entrypoint-initdb.d/10-databases.sql:ro
     healthcheck:
       # Over TCP: the temporary server that runs the init scripts has no TCP listener.
       test: ["CMD", "pg_isready", "-q", "-h", "127.0.0.1", "-U", "netbird"]

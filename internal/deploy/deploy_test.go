@@ -1,0 +1,247 @@
+package deploy
+
+import (
+	"bytes"
+	"flag"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+var update = flag.Bool("update", false, "rewrite the golden files in testdata")
+
+func primary(dir string) Options {
+	return Options{Role: Primary, Domain: "netbird.example.com", Dir: dir}
+}
+
+func mustInit(t *testing.T, o Options) map[string]FileState {
+	t.Helper()
+	results, err := Init(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	states := map[string]FileState{}
+	for _, r := range results {
+		states[r.Name] = r.State
+	}
+	return states
+}
+
+func wantError(t *testing.T, o Options, text string) {
+	t.Helper()
+	if _, err := Init(o); err == nil || !strings.Contains(err.Error(), text) {
+		t.Errorf("err = %v, want one with %q", err, text)
+	}
+}
+
+func read(t *testing.T, path ...string) string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(path...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+func TestGolden(t *testing.T) {
+	for _, role := range []Role{Primary, Standby} {
+		files, err := render(Options{Role: role, Domain: "netbird.example.com"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(files) != len(fileOrder) {
+			t.Errorf("%d files rendered, %d in fileOrder", len(files), len(fileOrder))
+		}
+		for _, name := range fileOrder {
+			golden := filepath.Join("testdata", string(role), name)
+			if *update {
+				if err := os.MkdirAll(filepath.Dir(golden), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(golden, files[name], 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if read(t, golden) != string(files[name]) {
+				t.Errorf("%s differs; check it and run: go test ./internal/deploy -update", golden)
+			}
+		}
+	}
+}
+
+func TestInitAndRepeat(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "new", "dir")
+	for name, state := range mustInit(t, primary(dir)) {
+		if state != Created {
+			t.Errorf("first run: %s %s", name, state)
+		}
+	}
+	secrets := read(t, dir, SecretsName)
+	if err := checkSecrets([]byte(secrets)); err != nil {
+		t.Error(err)
+	}
+	if info, err := os.Stat(filepath.Join(dir, SecretsName)); err != nil || info.Mode().Perm() != 0o600 {
+		t.Errorf("secrets file: %v, err %v", info.Mode(), err)
+	}
+	if info, err := os.Stat(filepath.Join(dir, "config.yaml")); err != nil || info.Mode().Perm() != 0o644 {
+		t.Errorf("config.yaml: %v, err %v", info.Mode(), err)
+	}
+
+	// No secret may appear in any other file.
+	env, _ := parseEnv([]byte(secrets))
+	for _, name := range fileOrder {
+		content := read(t, dir, name)
+		for _, k := range secretKeys {
+			if strings.Contains(content, env[k.name]) {
+				t.Errorf("%s holds the value of %s", name, k.name)
+			}
+		}
+	}
+
+	if err := os.Chmod(filepath.Join(dir, SecretsName), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for name, state := range mustInit(t, primary(dir)) {
+		if state != Unchanged {
+			t.Errorf("second run: %s %s", name, state)
+		}
+	}
+	if info, _ := os.Stat(filepath.Join(dir, SecretsName)); info.Mode().Perm() != 0o600 {
+		t.Errorf("second run left the secrets file at %v", info.Mode())
+	}
+
+	other := t.TempDir()
+	mustInit(t, primary(other))
+	if read(t, other, SecretsName) == secrets {
+		t.Error("two deployments got the same secrets")
+	}
+}
+
+func TestChangedFileNeedsForce(t *testing.T) {
+	dir := t.TempDir()
+	mustInit(t, primary(dir))
+	secrets := read(t, dir, SecretsName)
+	edited := filepath.Join(dir, "config.yaml")
+	if err := os.WriteFile(edited, []byte("edited"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(dir, "traefik.yaml")); err != nil {
+		t.Fatal(err)
+	}
+
+	wantError(t, primary(dir), "config.yaml")
+	if read(t, edited) != "edited" {
+		t.Error("the edited file was overwritten")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "traefik.yaml")); err == nil {
+		t.Error("a refused run wrote a file")
+	}
+
+	o := primary(dir)
+	o.Force = true
+	states := mustInit(t, o)
+	if states["config.yaml"] != Updated || states["traefik.yaml"] != Created || states[SecretsName] != Unchanged {
+		t.Errorf("states: %v", states)
+	}
+	if read(t, edited) == "edited" || read(t, dir, SecretsName) != secrets {
+		t.Error("--force must overwrite the file and keep the secrets")
+	}
+}
+
+func TestStandbySecrets(t *testing.T) {
+	first, second := t.TempDir(), t.TempDir()
+	mustInit(t, primary(first))
+	o := Options{Role: Standby, Domain: "netbird.example.com", Dir: second, Force: true}
+	wantError(t, o, "--secrets")
+
+	o.SecretsFile = filepath.Join(first, SecretsName)
+	mustInit(t, o)
+	if read(t, second, SecretsName) != read(t, first, SecretsName) {
+		t.Error("the standby has other secrets than the primary")
+	}
+	mustInit(t, o) // repeating with the same file is fine
+
+	third := t.TempDir()
+	mustInit(t, primary(third))
+	o.SecretsFile = filepath.Join(third, SecretsName)
+	wantError(t, o, "never replaces secrets")
+}
+
+func TestLostSecretsAreNotRegenerated(t *testing.T) {
+	dir := t.TempDir()
+	mustInit(t, primary(dir))
+	if err := os.Remove(filepath.Join(dir, SecretsName)); err != nil {
+		t.Fatal(err)
+	}
+	o := primary(dir)
+	o.Force = true
+	wantError(t, o, "is missing; restore it")
+}
+
+func TestBadSecretsFile(t *testing.T) {
+	good := string(newSecrets())
+	cases := map[string]string{
+		"missing key": strings.Replace(good, "NB_AUTH_SECRET=", "OTHER=", 1),
+		"short key":   strings.Replace(good, "NB_STORE_ENCRYPTION_KEY=", "NB_STORE_ENCRYPTION_KEY=c2hvcnQ=\n#", 1),
+		"dollar sign": strings.Replace(good, "POSTGRES_PASSWORD=", "POSTGRES_PASSWORD=hunter2$", 1),
+		"no key":      good + "hunter2\n",
+		"duplicate":   good + "POSTGRES_PASSWORD=hunter2\n",
+	}
+	for name, content := range cases {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, SecretsName), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Init(primary(dir)); err == nil || strings.Contains(err.Error(), "hunter2") {
+			t.Errorf("%s: err = %v", name, err)
+		}
+		if read(t, dir, SecretsName) != content {
+			t.Errorf("%s: the secrets file was changed", name)
+		}
+	}
+}
+
+func TestValidate(t *testing.T) {
+	for _, d := range []string{"", "localhost", "192.0.2.1", "https://netbird.example.com", "netbird.example.com:443",
+		"Netbird.example.com", "a`b.example.com", "-a.example.com", "netbird.example.com.", "x.com\ny.com"} {
+		o := primary(t.TempDir())
+		o.Domain = d
+		wantError(t, o, "domain")
+	}
+	o := primary(t.TempDir())
+	o.Role = "backup"
+	wantError(t, o, "role")
+	wantError(t, primary(""), "directory")
+}
+
+// Compose itself must accept the files. The daemon is not needed for this.
+func TestComposeConfig(t *testing.T) {
+	if exec.Command("docker", "compose", "version").Run() != nil {
+		t.Skip("docker compose is not installed")
+	}
+	services := func(o Options, args ...string) string {
+		mustInit(t, o)
+		args = append([]string{"compose", "-f", filepath.Join(o.Dir, "docker-compose.yml")}, args...)
+		cmd := exec.Command("docker", append(args, "config", "--services")...)
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+		out, err := cmd.Output()
+		if err != nil || stderr.Len() > 0 {
+			t.Fatalf("docker compose config: %v\n%s", err, stderr.String())
+		}
+		return string(out)
+	}
+	p := primary(t.TempDir())
+	if s := services(p); !strings.Contains(s, "netbird-server") {
+		t.Errorf("primary services: %s", s)
+	}
+	s := Options{Role: Standby, Domain: p.Domain, Dir: t.TempDir(), SecretsFile: filepath.Join(p.Dir, SecretsName)}
+	if out := services(s); strings.Contains(out, "netbird-server") || !strings.Contains(out, "traefik") {
+		t.Errorf("a standby starts by itself: %s", out)
+	}
+	if out := services(s, "--profile", "active"); !strings.Contains(out, "netbird-server") {
+		t.Errorf("an activated standby starts: %s", out)
+	}
+}

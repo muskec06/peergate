@@ -8,7 +8,7 @@
 - Restart test: `docker compose down` without removing volumes, `up` again; the account and the peers are still there and reconnect.
 - Render the standby from the same secrets file and check that management does not start.
 - First admin and token: reuse the bootstrap approach of scripts/lab.sh. `NB_SETUP_PAT_ENABLED` must not stay on in a real deployment; decide how it is turned off and record it.
-- Keep the job under ~10 minutes; one script that also runs in the cloud session.
+- Keep the job under ~10 minutes; one script that also runs in the cloud session. The session kernel has no IPv6, so the dashboard's nginx does not start there: skip only that check when the kernel lacks IPv6.
 
 **Done when:** the script passes locally and in Actions.
 
