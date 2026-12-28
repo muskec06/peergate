@@ -10,6 +10,13 @@
 
 ## Handover notes
 
+### phase-6/03-console-actions — done (83ac10e)
+- What exists: internal/api/actions.go (`Actions`, `acting`, confirm, keys, gateway script, backup), `enroll.Targets`, `backup.Options.KeepAll`, web/src/action.tsx (`ActionDialog`, `useCan`), page "Add a device", buttons on the pages of sites and backups; `peergate serve --netbird-action-token --plan --backup-recipient`.
+- Next step will use: `scripts/serve-test.sh` (makes and revokes a key in a browser), `scripts/install-test.sh` (backup from the console).
+- Run: `go test ./internal/api ; scripts/serve-test.sh`
+- Decision: D-040.
+- Open/problem: NetBird 0.86.0 needs the role admin for keys (network_admin gets 403), so the file with the action token controls the whole network. The download of the script is not in the audit log, because it changes nothing and has no secret.
+
 ### phase-6/02-alerts — done (afabb3c)
 - What exists: internal/alert (`Sender`, `Load`, e-mail with TLS, signed webhook, heartbeat, texts in both languages), internal/store/alert.go (what each channel was told), `peergate serve --alerts`, `peergate alert test`, docs/alerts.md.
 - Next step will use: nothing new.
