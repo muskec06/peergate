@@ -4,8 +4,8 @@ Each session does the first "pending" or "partial" step in the table below.
 Rules: CLAUDE.md -> "Session routine". When a phase ends, its gate step puts
 the next phase's table here.
 
-**Next step:** phase-7/01-hardening
-**Report counter:** 0/4 completed steps (interim report at 4; phase report at phase end)
+**Next step:** phase-7/02-documentation
+**Report counter:** 1/4 completed steps (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-28-phase-6-phase-end.md
 **Completed phases:** 0, 1, 2, 3, 4, 5, 6
 
@@ -27,7 +27,7 @@ the next phase's table here.
 
 | Step | Status | Commit |
 | --- | --- | --- |
-| [01-hardening](steps/phase-7/01-hardening.md) | pending | |
+| [01-hardening](steps/phase-7/01-hardening.md) | done | e878aa4 |
 | [02-documentation](steps/phase-7/02-documentation.md) | pending | |
 | [03-packaging](steps/phase-7/03-packaging.md) | pending | |
 | [04-load-test](steps/phase-7/04-load-test.md) | pending | |
@@ -36,6 +36,13 @@ the next phase's table here.
 ## Handover notes (last 3)
 
 Older notes: docs/history/phase-0.md, docs/history/phase-1.md, docs/history/phase-2.md, docs/history/phase-3.md, docs/history/phase-4.md, docs/history/phase-5.md, docs/history/phase-6.md
+
+### phase-7/01-hardening — done (e878aa4)
+- What exists: deploy/systemd (units, `options.example`), docs/deploy/systemd.md, docs/security.md, internal/deploy/images.txt (digests), `deploy.Rebuild` (restore renders anew), limits in `backup.Pull`, `govulncheck` and `npm audit` in CI, actions pinned to commits.
+- Next step will use: scripts/install-test.sh runs the units in a container with systemd (machine `machine` in deploy/install-test/clients.yml).
+- Run: `scripts/install-test.sh`
+- Decision: D-042, D-043.
+- Open/problem: `remove` of the gateway script has still never run: it deletes things, the user has to agree first; taken over into 05-gate. No limit of connections on port 443 (docs/security.md, Known limits).
 
 ### phase-6/04-gate — done (b7e3eef)
 - What exists: fixes from an independent review: own limit for the password of actions, no limit by address behind the tunnel, e-mail goes on without refused mailboxes, a worse problem is told at once, the heartbeat stops if alerts are dead, no markup from device names in webhooks, a cap on sessions and logins. docs/steps/phase-7/*.
@@ -50,13 +57,6 @@ Older notes: docs/history/phase-0.md, docs/history/phase-1.md, docs/history/phas
 - Run: `go test ./internal/api ; scripts/serve-test.sh`
 - Decision: D-040.
 - Open/problem: NetBird 0.86.0 needs the role admin for keys (network_admin gets 403), so the file with the action token controls the whole network. The download of the script is not in the audit log, because it changes nothing and has no secret.
-
-### phase-6/02-alerts — done (afabb3c)
-- What exists: internal/alert (`Sender`, `Load`, e-mail with TLS, signed webhook, heartbeat, texts in both languages), internal/store/alert.go (what each channel was told), `peergate serve --alerts`, `peergate alert test`, docs/alerts.md.
-- Next step will use: nothing new.
-- Run: `go test ./internal/alert ; scripts/serve-test.sh`
-- Decision: D-039.
-- Open/problem: never tried with a real mail provider (pilot); the texts of problems are in Go and in the console, a test compares the codes.
 
 ## Tried and rejected
 - (nothing yet)

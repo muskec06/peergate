@@ -10,6 +10,13 @@
 
 ## Handover notes
 
+### phase-6/02-alerts — done (afabb3c)
+- What exists: internal/alert (`Sender`, `Load`, e-mail with TLS, signed webhook, heartbeat, texts in both languages), internal/store/alert.go (what each channel was told), `peergate serve --alerts`, `peergate alert test`, docs/alerts.md.
+- Next step will use: nothing new.
+- Run: `go test ./internal/alert ; scripts/serve-test.sh`
+- Decision: D-039.
+- Open/problem: never tried with a real mail provider (pilot); the texts of problems are in Go and in the console, a test compares the codes.
+
 ### phase-6/01b-relay-traffic — done (afabb3c)
 - What exists: internal/relay (`Watcher`, `Fetch`), internal/store/relay.go (traffic per day, also over restarts of the relay), `/api/v1/relay`, section on the overview, problem `relay_down`; the deployment publishes the metrics on 127.0.0.1:19090.
 - Next step will use: nothing new.
