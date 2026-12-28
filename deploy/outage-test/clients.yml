@@ -1,0 +1,32 @@
+# Clients for scripts/outage-test.sh. client-a talks to the others directly;
+# the two relay clients only over a relay.
+
+x-client: &client
+  image: netbirdio/netbird:${NETBIRD_VERSION}
+  # The official image ends if the server answers with an error at the start.
+  restart: unless-stopped
+  cap_add: [NET_ADMIN]
+  devices: ["/dev/net/tun:/dev/net/tun"]
+  environment: &env
+    NB_MANAGEMENT_URL: https://${TEST_DOMAIN}
+    NB_SETUP_KEY: ${SETUP_KEY}
+    NB_WG_KERNEL_DISABLED: "true"
+    SSL_CERT_FILE: /ca.pem
+  volumes:
+    - ${TEST_WORK}/ca.pem:/ca.pem:ro
+    - ${TEST_WORK}/hosts:/etc/hosts
+
+x-relay-client: &relay-client
+  <<: *client
+  environment:
+    <<: *env
+    NB_FORCE_RELAY: "true"
+
+services:
+  client-a: {<<: *client, hostname: client-a}
+  client-busy: {<<: *client, hostname: client-busy}
+  client-quiet: {<<: *client, hostname: client-quiet}
+  client-idle: {<<: *client, hostname: client-idle}
+  client-restarted: {<<: *client, hostname: client-restarted}
+  client-relay-a: {<<: *relay-client, hostname: client-relay-a}
+  client-relay-b: {<<: *relay-client, hostname: client-relay-b}

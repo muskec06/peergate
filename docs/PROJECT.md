@@ -49,8 +49,32 @@ console (web, TR/EN) <--> peergate server (Go, SQLite) <--- sync --- NetBird API
 - Linux uses kernel WireGuard when the module is present, userspace otherwise.
 - Clients: Linux, Windows, macOS, iOS, Android, Docker, OpenWrt and others.
 - NetBird's management, signal and relay code is AGPL-3.0 (see D-004).
-Unknown, to measure in the lab/pilot: how long established tunnels survive a
-management outage; resource use at 1000 peers.
+
+Measured in the lab: what works while the server is away. Client and server
+0.86.0, userspace WireGuard, 2026-12-28, 35 minutes; repeat with
+`scripts/outage-test.sh stop|silent|always 35` (`always`: 20 minutes).
+
+| During the outage | NetBird stopped, relay runs (`stop`) | Whole server silent (`silent`) |
+| --- | --- | --- |
+| Traffic on a direct connection | works for the whole test | works for the whole test |
+| Traffic over a relay | works for the whole test | fails after seconds if it used the lost relay |
+| First contact with a device that was idle | no | no |
+| Direct connection without traffic | closed after 15 minutes, cannot reopen | the same |
+| Device or client restarted | reaches nobody | reaches nobody |
+| After the return | connected devices at once, idle ones within 30 seconds, restarted ones within a minute | the same |
+
+With "lazy connections" switched off in the account settings (`always`) the
+connections of idle devices stay open: after 20 minutes without the server a
+quiet one still worked. Only a restart breaks them. The price is that every
+device keeps a connection to every other that it may reach; decide in Phase 8.
+
+A client in a container ends if the server answers with an error at the start, so
+it needs `restart: unless-stopped`. Without it the device stayed away for good.
+
+The official docs (how-to/lazy-connection, "When the Signal server is down") say
+the same, except that kernel WireGuard on Linux does not close idle connections.
+
+Unknown, to measure in the pilot: resource use at 1000 peers.
 
 ## 4. Phases
 Step files exist for the current phase only; each phase gate writes the next
@@ -74,7 +98,8 @@ phase's step files from this list.
 ### Phase 3 — Network plan
 01 plan schema (sites, networks, CIDRs, devices, roles, access rules) ·
 02 IP validator (overlaps, site LAN collisions, NAT mapping suggestions) ·
-03 Terraform export for the netbird provider · 04 plan diff against live state · 05 gate
+03 Terraform export for the netbird provider · 04 plan diff against live state ·
+05 plan apply (confirmed diff, audited) · 06 gate
 
 ### Phase 4 — API and read-only console
 01 HTTP API skeleton, local auth, audit log · 02 inventory sync from NetBird ·

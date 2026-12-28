@@ -6,67 +6,15 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-log=/tmp/failover-test.log
-work=$PWD/data/failover-test
-domain=netbird.test
-relay1=relay1.netbird.test
-relay2=relay2.netbird.test
-url=https://$domain
+name=failover
+clients_file=deploy/failover-test/clients.yml
+subnet=10.231
 # Alpine with OpenSSH, which plays the SSH service of the primary and the SSH
 # client of the standby.
 ssh_image=linuxserver/openssh-server@sha256:8dd932153acfe9701ede47c0ace689f1230494f891a12171be7ac88de77b5e4d
 # Runs peergate where the names of the test lead to the test servers.
 docker_image=docker:29-cli
-. internal/deploy/versions.env
-
-deployment() { docker compose -p "peergate-failover-$1" --project-directory "$work/$1" "${@:2}"; }
-primary() { deployment primary "$@"; }
-standby() { deployment standby "$@"; }
-clients() {
-  NETBIRD_VERSION=$NETBIRD_VERSION TEST_DOMAIN=$domain TEST_WORK=$work SETUP_KEY=${SETUP_KEY:-} \
-    docker compose -f deploy/failover-test/clients.yml "$@"
-}
-active=primary # the server that runs NetBird
-# For wait_for and client_connected in lib.sh.
-dc() { if [[ " $* " == *" client-"* ]]; then clients "$@"; else deployment "$active" "$@"; fi; }
-
-step() { echo "failover-test: $*"; echo "== $*" >>"$log"; }
-die() {
-  echo "failover-test: FAILED: $*" >&2
-  { clients logs --no-color --tail 15; primary logs --no-color --tail 15; standby logs --no-color --tail 15; } >>"$log" 2>&1 || true
-  echo "failover-test: details in $log" >&2
-  exit 1
-}
-. scripts/lib.sh
-
-cleanup() {
-  {
-    [ ! -f "$work/hosts" ] || clients down -v
-    docker rm -f peergate-failover-ssh
-    for s in primary standby; do
-      [ ! -f "$work/$s/docker-compose.yml" ] || deployment "$s" --profile active down -v
-    done
-    docker network rm peergate-failover-net1 peergate-failover-net2
-  } >>"$log" 2>&1 || true
-  # The containers that play the servers write as root.
-  rm -rf "$work"
-}
-
-# localize SERVER ADDRESS SUBNET: a rendered deployment expects a machine of its
-# own. Bind it to one address and give it its own network, nothing else.
-localize() {
-  local dir=$work/$1
-  sed -i -E "s/- \"(80:80|443:443|3478:3478\/udp)\"/- \"$2:\1\"/; s/172\.30\.0\./$3./" "$dir/docker-compose.yml"
-  sed -i "s/172\.30\.0\./$3./" "$dir/config.yaml"
-  [ "$(grep -c "\"$2:" "$dir/docker-compose.yml")" = 3 ] || die "could not bind $1 to one address"
-}
-
-# write_hosts ADDRESS: where $domain leads; the relays never move. Written in
-# place, because the file is mounted into the containers.
-write_hosts() {
-  printf '127.0.0.1 localhost\n%s %s\n%s %s\n%s %s\n' "$1" "$domain" "$ip1" "$relay1" "$ip2" "$relay2" >"$work/hosts"
-  CURL_OPTS=(--cacert "$work/ca.pem" --resolve "$domain:443:$1")
-}
+. scripts/two-servers.sh
 
 # on SERVER COMMAND ARGS...: peergate on that server.
 on() {
@@ -95,14 +43,7 @@ take_over() {
   [ "$(peer_ids)" = "$peers" ] || die "the peers changed"
 }
 
-peer_ids() { api GET "$url/api/peers" | jq -c 'map([.id, .ip]) | sort'; }
 both_reach() { client_connected client-a && client_connected client-b; }
-# Asks the clients: after a restore the server still believes what the backup says.
-managed() {
-  for c in client-a client-b; do
-    clients exec -T "$c" netbird status --json | jq -e '.management.connected and .signal.connected' || return 1
-  done
-}
 # A client lists both STUN servers, but only the relays it uses: one or two.
 servers_reachable() {
   clients exec -T client-a netbird status --json | jq -e '.relays | .total >= 3 and .available == .total'
@@ -113,44 +54,9 @@ relayed() {
   done
 }
 
-: >"$log"
-for tool in docker curl jq openssl go; do
-  command -v "$tool" >/dev/null || die "$tool is required"
-done
-docker info >>"$log" 2>&1 || die "the Docker daemon is not reachable"
-cleanup # leftovers of an interrupted run
-trap cleanup EXIT
-mkdir -p "$work"
-# The gateway of a Docker network is an address of this machine.
-for i in 1 2; do docker network create "peergate-failover-net$i" >>"$log" || die "could not create a network"; done
-gateway() { docker network inspect "$1" --format '{{(index .IPAM.Config 0).Gateway}}'; }
-ip1=$(gateway peergate-failover-net1)
-ip2=$(gateway peergate-failover-net2)
-
-step "render both servers"
-CGO_ENABLED=0 go build -o "$work/peergate" ./cmd/peergate
-make_ca
-for s in primary standby; do
-  args=(--role "$s" --domain "$domain" --relays "$relay1,$relay2" --tls files --out "$work/$s")
-  [ "$s" = primary ] || args+=(--secrets "$work/primary/.env")
-  "$work/peergate" init "${args[@]}" >>"$log" || die "init of the $s"
-  make_certificate "$work/$s/certs" "$domain" "$([ "$s" = primary ] && echo "$relay1" || echo "$relay2")"
-done
-localize primary "$ip1" 172.30.1
-localize standby "$ip2" 172.30.2
-write_hosts "$ip1"
-
-step "start both and enroll two clients that use a relay only"
-standby up -d >>"$log" 2>&1 &
-standby_up=$!
-NB_SETUP_PAT_ENABLED=true primary up -d >>"$log" 2>&1 || die "the primary did not start"
-wait "$standby_up" || die "the standby did not start"
-running=$(standby ps -a --services | sort | xargs)
-[ "$running" = "postgres relay traefik" ] || die "the standby runs: $running"
-wait_for 90 netbird-server "the API over HTTPS" api GET "$url/api/instance"
-bootstrap "$url"
-primary up -d >>"$log" 2>&1 || die "the primary did not restart"
-wait_for 90 netbird-server "the API after setup" api GET "$url/api/groups"
+prepare
+start_servers
+step "enroll two clients that use a relay only"
 clients up -d >>"$log" 2>&1 || die "the clients did not start"
 wait_for 120 client-a "the clients to reach each other" both_reach
 wait_for 120 netbird-server "both clients to be connected to management" managed

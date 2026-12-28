@@ -3,8 +3,17 @@
 When the primary is lost, the standby takes over with the newest backup. A human
 does it; nothing here happens by itself.
 
-**Is it urgent?** Devices that are connected to each other stay connected. What
-does not work without NetBird: new connections, restarted devices, changes, logins.
+**Is it urgent?** Less so in the first minutes, more with time (measured, see
+docs/PROJECT.md section 3). Devices that exchange traffic directly go on. But:
+
+- A direct connection without traffic closes after 15 minutes and cannot reopen.
+- Devices that are not connected at the moment cannot reach each other.
+- If the whole server is gone, connections over its relay stop within seconds.
+- Changes and logins do not work.
+
+**Tell everybody: do not restart devices or NetBird, do not switch it off and on.**
+A restarted device reaches nobody until a server is back; then it returns by itself.
+
 If the primary will be back within minutes, waiting loses nothing; a failover
 loses every change since the newest backup.
 

@@ -1,6 +1,5 @@
 # Two clients for scripts/failover-test.sh, both over a relay only. They find
 # the servers through /etc/hosts, which the script writes in place of DNS.
-name: peergate-failover-clients
 
 x-client: &client
   image: netbirdio/netbird:${NETBIRD_VERSION}
