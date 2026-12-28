@@ -74,7 +74,7 @@ up() {
 down() {
   # Compose needs the variables even when only removing things.
   [ -f "$env_file" ] || create_env
-  dc down -v --remove-orphans >>"$log" 2>&1 || die "could not remove the lab"
+  dc --profile enroll down -v --remove-orphans >>"$log" 2>&1 || die "could not remove the lab"
   rm -f "$env_file"
   echo "lab: down (containers and data removed)"
 }

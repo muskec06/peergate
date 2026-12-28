@@ -1,0 +1,327 @@
+#!/bin/sh
+# Gateway of the site {{.Site}}, made by peergate {{.Version}} from the network plan.
+# There is no secret in this file. Run it as root on the gateway:
+#
+#   sh gateway-{{.Site}}.sh check     look only, change nothing
+#   sh gateway-{{.Site}}.sh install   check, then set up or repair; asks for the
+#                                key of "peergate key gateway {{.Site}}"
+#   sh gateway-{{.Site}}.sh status    show what is set up
+#   sh gateway-{{.Site}}.sh remove    take back everything that install has made
+# shellcheck disable=SC2015 # "ok" cannot fail
+set -eu
+
+SITE='{{.Site}}'
+URL='{{.URL}}'
+OVERLAY='{{.Overlay}}' # addresses of the devices in NetBird
+NETBIRD='{{.NetBird}}'
+# LANs behind this gateway. The second range, if any, is the one under which the
+# others see the LAN; this gateway translates one to one.
+LANS='{{range .LANs}}
+{{.CIDR}} {{.Virtual}}{{end}}
+'
+# Checksums of the official release, by architecture.
+SUMS='{{range .Sums}}
+{{.Arch}} {{.SHA256}}{{end}}
+'
+
+TOOL=/usr/local/sbin/peergate-gateway # this script, for the start of the system
+STATE=/etc/peergate-gateway           # notes what install has changed
+NS=pg-nat                             # network namespace that translates
+HOST_END=pg-nat0 NS_END=pg-nat1
+HOST_IP=169.254.77.1 NS_IP=169.254.77.2 LINK=169.254.77.0/30
+
+say() { echo "peergate-gateway: $*"; }
+die() { echo "peergate-gateway: $*" >&2; exit 1; }
+has() { command -v "$1" >/dev/null 2>&1; }
+virtuals() { echo "$LANS" | awk '$2 != "" && $2 != "-" {print $1, $2}'; }
+
+manager() {
+  if [ -d /run/systemd/system ]; then echo systemd
+  elif has rc-service && has rc-update; then echo openrc
+  fi
+}
+
+arch() {
+  case $(uname -m) in
+    x86_64) echo amd64 ;;
+    aarch64) echo arm64 ;;
+    armv6l | armv7l) echo armv6 ;;
+    i386 | i686) echo 386 ;;
+  esac
+}
+
+fetch() { # fetch URL FILE
+  if has curl; then curl -fsSL --connect-timeout 10 --max-time 300 -o "$2" "$1"
+  else wget -q -T 30 -O "$2" "$1"
+  fi
+}
+
+failed=0
+fail() { echo "FAIL  $*"; failed=1; }
+pass() { echo "ok    $*"; }
+warn() { echo "warn  $*"; }
+
+check() {
+  [ "$(id -u)" = 0 ] && pass "root" || fail "run it as root"
+  sum=$(echo "$SUMS" | awk -v a="$(arch)" 'a != "" && $1 == a {print $2}')
+  [ -n "$sum" ] && pass "architecture $(arch)" || fail "no NetBird client for $(uname -s) $(uname -m)"
+  [ -n "$(manager)" ] && pass "started by $(manager)" ||
+    fail "neither systemd nor OpenRC runs here, so nothing would come back after a restart"
+  for tool in ip awk tar sha256sum mktemp; do has $tool || fail "the program $tool is missing"; done
+  ip -V 2>&1 | grep -q iproute2 || fail "the full \"ip\" is missing; install the package iproute2"
+  has curl || has wget || fail "neither curl nor wget is there"
+  [ -c /dev/net/tun ] && pass "/dev/net/tun" || fail "/dev/net/tun is missing; load the kernel module tun"
+  if [ -d /sys/module/wireguard ] || modinfo wireguard >/dev/null 2>&1; then pass "WireGuard in the kernel"
+  else warn "no WireGuard in the kernel; NetBird uses its own, which is slower"
+  fi
+
+  if [ -e "$TOOL" ] && ! grep -q "^SITE='$SITE'\$" "$TOOL"; then fail "this machine is the gateway of another site"; fi
+
+  # An answer over HTTPS also proves that name, clock and certificate are fine.
+  answer=$(mktemp)
+  if ! has curl && ! has wget; then :
+  elif fetch "$URL/api/instance" "$answer" 2>/dev/null && grep -q setup_required "$answer"; then pass "NetBird answers at $URL"
+  else fail "NetBird does not answer at $URL; check the network, the name server and the clock ($(date -u '+%Y-%m-%d %H:%M UTC'))"
+  fi
+  rm -f "$answer"
+
+  if has ip; then
+    while read -r cidr virtual; do
+      [ -n "$cidr" ] || continue
+      [ -n "$(ip -4 -o route show "$cidr" scope link)" ] && pass "this machine is in the LAN $cidr" ||
+        fail "no interface of this machine is in the LAN $cidr"
+      [ "${virtual:--}" = - ] || free "$virtual" "$HOST_END"
+    done <<EOF
+$LANS
+EOF
+    free "$OVERLAY" wt0
+    if [ -n "$(virtuals)" ]; then
+      free "$LINK" "$HOST_END"
+      if ! has iptables; then fail "the program iptables is missing; it translates the LANs"
+      elif ! iptables -t nat -L -n >/dev/null 2>&1; then fail "iptables does not work here"
+      else pass "iptables"
+      fi
+      ip netns list >/dev/null 2>&1 && pass "network namespaces" || fail "\"ip netns\" does not work; install iproute2"
+    fi
+  fi
+  [ $failed = 0 ]
+}
+
+free() { # free RANGE OWN_DEVICE: nothing else may use the range
+  used=$( { ip -4 -o route show root "$1"; ip -4 -o route show match "$1"; } | grep -v '^default' | grep -v " dev $2" | head -n 1 || true)
+  [ -z "$used" ] && pass "$1 is free" || fail "$1 is in use here already: $used"
+}
+
+inside() { ip netns exec "$NS" "$@"; }
+rule() { # rule TABLE CHAIN RULE...: adds it once
+  t=$1 c=$2
+  shift 2
+  iptables -t "$t" -C "$c" "$@" 2>/dev/null || iptables -t "$t" -A "$c" "$@"
+}
+
+# up sets up the forwarding. It runs at every start of the system and may run
+# again at any time.
+up() {
+  echo 1 >/proc/sys/net/ipv4/ip_forward
+  if [ -z "$(virtuals)" ]; then
+    down
+    return
+  fi
+  # NetBird filters before the addresses are translated, so the translation is
+  # behind it, in a network namespace of its own.
+  [ -e "/run/netns/$NS" ] || ip netns add "$NS"
+  ip link show "$HOST_END" >/dev/null 2>&1 || ip link add "$HOST_END" type veth peer name "$NS_END" netns "$NS"
+  ip addr replace "$HOST_IP/30" dev "$HOST_END"
+  ip link set "$HOST_END" up
+  inside ip addr replace "$NS_IP/30" dev "$NS_END"
+  inside ip link set lo up
+  inside ip link set "$NS_END" up
+  inside ip route replace default via "$HOST_IP"
+  inside sh -c 'echo 1 >/proc/sys/net/ipv4/ip_forward'
+
+  # Begin with empty rules: the LANs may be others than last time.
+  inside iptables -t nat -F
+  ip -4 route show via "$NS_IP" | awk '{print $1}' | while read -r old; do ip route del "$old" via "$NS_IP"; done
+  virtuals | while read -r cidr virtual; do
+    ip route replace "$virtual" via "$NS_IP"
+    inside iptables -t nat -A PREROUTING -d "$virtual" -j NETMAP --to "$cidr"
+  done
+  inside iptables -t nat -A POSTROUTING -o "$NS_END" -j MASQUERADE
+
+  # Towards the LAN with the address of this machine, so that answers come back.
+  rule nat POSTROUTING -s "$NS_IP" ! -o "$HOST_END" -j MASQUERADE
+  # Where forwarding is closed (Docker, firewalls). Not for new connections to
+  # the namespace: those have to pass the filter of NetBird.
+  iptables -C FORWARD -i "$HOST_END" -j ACCEPT 2>/dev/null || iptables -I FORWARD -i "$HOST_END" -j ACCEPT
+  iptables -C FORWARD -o "$HOST_END" -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT 2>/dev/null ||
+    iptables -I FORWARD -o "$HOST_END" -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+}
+
+down() {
+  if has iptables; then
+    iptables -t nat -D POSTROUTING -s "$NS_IP" ! -o "$HOST_END" -j MASQUERADE 2>/dev/null || true
+    iptables -D FORWARD -i "$HOST_END" -j ACCEPT 2>/dev/null || true
+    iptables -D FORWARD -o "$HOST_END" -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT 2>/dev/null || true
+  fi
+  ip link del "$HOST_END" 2>/dev/null || true
+  [ ! -e "/run/netns/$NS" ] || ip netns del "$NS"
+}
+
+netbird_version() { ! has netbird || netbird version 2>/dev/null | head -n 1; }
+
+install_netbird() {
+  if [ "$(netbird_version)" = "$NETBIRD" ]; then
+    say "NetBird $NETBIRD is there already"
+  else
+    # Only a client that this script has installed is replaced.
+    if has netbird && [ ! -e "$STATE/netbird" ]; then
+      die "NetBird $(netbird_version) is there, but $NETBIRD is needed; update or remove it first"
+    fi
+    tmp=$(mktemp -d)
+    file=${NETBIRD_TARBALL:-$tmp/netbird.tar.gz}
+    if [ -z "${NETBIRD_TARBALL:-}" ]; then
+      say "downloading NetBird $NETBIRD"
+      fetch "https://github.com/netbirdio/netbird/releases/download/v$NETBIRD/netbird_${NETBIRD}_linux_$(arch).tar.gz" "$file" ||
+        die "the download failed; bring the file yourself and set NETBIRD_TARBALL=<file>"
+    fi
+    echo "$sum  $file" | sha256sum -c - >/dev/null 2>&1 || die "$file is not the official release: wrong checksum"
+    tar -xzf "$file" -C "$tmp" netbird
+    mkdir -p "$STATE" /usr/local/bin
+    touch "$STATE/netbird"
+    mv "$tmp/netbird" /usr/local/bin/netbird.new
+    chown 0:0 /usr/local/bin/netbird.new
+    chmod 755 /usr/local/bin/netbird.new
+    mv /usr/local/bin/netbird.new /usr/local/bin/netbird
+    rm -rf "$tmp"
+    netbird service stop >/dev/null 2>&1 || true
+  fi
+  if ! netbird service status >/dev/null 2>&1; then
+    netbird service install >/dev/null 2>&1 || true # it may be installed and stopped
+    netbird service start >/dev/null || die "the NetBird service does not start"
+  fi
+  tries=0
+  until netbird status 2>&1 | grep -qE 'Daemon status|Management:'; do
+    tries=$((tries + 1))
+    [ $tries -lt 30 ] || die "the NetBird service does not answer"
+    sleep 1
+  done
+}
+
+enrolled() { netbird status 2>&1 | grep -q '^Management:'; }
+
+enroll() {
+  if enrolled; then
+    say "this machine is enrolled already"
+    return
+  fi
+  if [ -t 0 ]; then
+    printf 'Setup key for the gateway of %s: ' "$SITE"
+    stty -echo
+    read -r key || true
+    stty echo
+    echo
+  else
+    read -r key || true
+  fi
+  [ -n "${key:-}" ] || die "no setup key; make one with: peergate key gateway $SITE"
+  # In a file, because others can see command lines.
+  keyfile=$(mktemp)
+  trap 'rm -f "$keyfile"' EXIT
+  printf '%s' "$key" >"$keyfile"
+  netbird up --management-url "$URL" --setup-key-file "$keyfile" || die "NetBird did not accept this machine"
+}
+
+service() {
+  case $(manager) in
+    systemd)
+      cat >/etc/systemd/system/peergate-gateway.service <<EOF
+[Unit]
+Description=peergate gateway of $SITE
+Before=netbird.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=$TOOL up
+ExecStop=$TOOL down
+
+[Install]
+WantedBy=multi-user.target
+EOF
+      systemctl daemon-reload
+      systemctl enable peergate-gateway.service >/dev/null 2>&1
+      systemctl restart peergate-gateway.service
+      ;;
+    openrc)
+      cat >/etc/init.d/peergate-gateway <<EOF
+#!/sbin/openrc-run
+description="peergate gateway of $SITE"
+depend() { before netbird; }
+start() { $TOOL up; }
+stop() { $TOOL down; }
+EOF
+      chmod 755 /etc/init.d/peergate-gateway
+      rc-update add peergate-gateway default >/dev/null
+      rc-service peergate-gateway restart >/dev/null
+      ;;
+  esac
+}
+
+install() {
+  check || die "nothing was changed; repair what is marked with FAIL"
+  install_netbird
+  mkdir -p "$STATE" "${TOOL%/*}"
+  [ -e "$STATE/ip_forward" ] || cat /proc/sys/net/ipv4/ip_forward >"$STATE/ip_forward"
+  if [ "$0" != "$TOOL" ]; then
+    cp "$0" "$TOOL.new"
+    chmod 755 "$TOOL.new"
+    mv "$TOOL.new" "$TOOL"
+  fi
+  service
+  enroll
+  say "done; the site $SITE is reachable as soon as NetBird shows this machine as connected"
+}
+
+status() {
+  [ -e "$TOOL" ] || die "not set up"
+  netbird status 2>&1 | grep -E '^(Management|Signal|NetBird IP|Daemon status)' || true
+  virtuals | while read -r cidr virtual; do
+    ip -4 route show "$virtual" | grep -q "via $NS_IP" && echo "$virtual leads to $cidr" || echo "$virtual is NOT translated"
+  done
+}
+
+remove() {
+  [ "$(id -u)" = 0 ] || die "run it as root"
+  [ -e "$STATE" ] || die "nothing to remove: $STATE is not there"
+  if [ -e "$STATE/netbird" ] && has netbird; then
+    netbird deregister >/dev/null 2>&1 || say "NetBird was not told; delete this machine in the dashboard"
+    netbird service stop >/dev/null 2>&1 || true
+    netbird service uninstall >/dev/null 2>&1 || true
+    rm -f /usr/local/bin/netbird
+  fi
+  case $(manager) in
+    systemd)
+      systemctl disable --now peergate-gateway.service >/dev/null 2>&1 || true
+      rm -f /etc/systemd/system/peergate-gateway.service
+      systemctl daemon-reload
+      ;;
+    openrc)
+      rc-service peergate-gateway stop >/dev/null 2>&1 || true
+      rc-update del peergate-gateway default >/dev/null 2>&1 || true
+      rm -f /etc/init.d/peergate-gateway
+      ;;
+  esac
+  down
+  [ ! -e "$STATE/ip_forward" ] || cat "$STATE/ip_forward" >/proc/sys/net/ipv4/ip_forward
+  rm -f "$STATE/ip_forward" "$STATE/netbird" "$TOOL"
+  rmdir "$STATE"
+  say "removed. The settings of NetBird are still in /var/lib/netbird"
+}
+
+case ${1:-} in
+  check | install | status | remove | up | down) "$1" ;;
+  *)
+    sed -n '2,/^set /p' "$0" | sed -n 's/^#  *//p'
+    exit 2
+    ;;
+esac

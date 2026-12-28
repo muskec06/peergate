@@ -120,3 +120,12 @@ func Images() map[string]string {
 		"postgres":       "postgres:" + v["POSTGRES_VERSION"],
 	}
 }
+
+// NetBirdVersion returns the version of NetBird that is deployed.
+func NetBirdVersion() string {
+	v, err := parseEnv(versionsEnv)
+	if err != nil {
+		panic(err) // embedded and covered by tests
+	}
+	return v["NETBIRD_VERSION"]
+}

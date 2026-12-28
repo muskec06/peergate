@@ -67,6 +67,7 @@ jobs:
       - run: npm ci && npm run build
         working-directory: web
       - run: scripts/serve-test.sh
+      - run: scripts/enroll-test.sh
       - name: lab logs
         if: failure()
         run: |
@@ -74,6 +75,7 @@ jobs:
           tail -n 40 /tmp/same-lan-test.log
           tail -n 60 /tmp/plan-test.log
           tail -n 40 /tmp/serve-test.log
+          tail -n 60 /tmp/enroll-test.log
           scripts/lab.sh logs
       - if: always()
         run: scripts/lab.sh down

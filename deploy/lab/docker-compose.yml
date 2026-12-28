@@ -14,6 +14,42 @@ x-client: &client
     # Userspace WireGuard: CI runners may lack the kernel module.
     NB_WG_KERNEL_DISABLED: "true"
 
+# For scripts/enroll-test.sh: bare machines that become gateways, a device
+# behind each, and notebooks. Two sites with the same LAN.
+x-machine: &machine
+  profiles: [enroll]
+  privileged: true # as a machine of its own: systemd, network namespaces
+  cgroup: private
+  tmpfs: [/run, /run/lock]
+x-debian: &debian
+  <<: *machine
+  image: peergate-lab-debian
+  build: &build
+    context: ../enroll-test
+    dockerfile: debian.Dockerfile
+    network: host
+x-device: &device
+  image: netbirdio/netbird:${LAB_NETBIRD_VERSION}
+  profiles: [enroll]
+  cap_add: [NET_ADMIN]
+  entrypoint: ["sh", "-c"]
+  # Answers on two ports; the plan allows only the first.
+  command:
+    - |
+      ip addr add $$ADDRESS dev eth0
+      for port in 80 81; do
+        while true; do printf 'HTTP/1.0 200 OK\r\n\r\n%s\n' "$$NAME" | nc -l -p $$port; done &
+      done
+      wait
+x-notebook: &notebook
+  image: netbirdio/netbird:${LAB_NETBIRD_VERSION}
+  profiles: [enroll]
+  cap_add: [NET_ADMIN]
+  devices: ["/dev/net/tun:/dev/net/tun"]
+  environment:
+    NB_WG_KERNEL_DISABLED: "true"
+  entrypoint: ["netbird", "service", "run", "--log-file", "console"]
+
 services:
   postgres:
     image: postgres:${LAB_POSTGRES_VERSION}
@@ -57,6 +93,46 @@ services:
   client-b:
     <<: *client
     hostname: lab-client-b
+
+  gateway-konya:
+    <<: *debian
+    hostname: gateway-konya
+    environment: {LAN_ADDRESSES: 192.168.10.1/24 192.168.20.1/24}
+    networks: [default, konya]
+  gateway-konya-new:
+    <<: *debian
+    hostname: gateway-konya-new
+    environment: {LAN_ADDRESSES: 192.168.10.2/24 192.168.20.2/24}
+    networks: [default, konya]
+  gateway-ankara:
+    <<: *machine
+    image: peergate-lab-alpine
+    build:
+      <<: *build
+      dockerfile: alpine.Dockerfile
+    hostname: gateway-ankara
+    environment: {LAN_ADDRESSES: 192.168.10.1/24}
+    networks: [default, ankara]
+  inverter-konya:
+    <<: *device
+    environment: {ADDRESS: 192.168.10.11/24, NAME: inverter in Konya}
+    networks: [konya]
+  printer-ankara:
+    <<: *device
+    environment: {ADDRESS: 192.168.10.50/24, NAME: printer in Ankara}
+    networks: [ankara]
+  notebook-engineer:
+    <<: *notebook
+    hostname: notebook-engineer
+  notebook-admin:
+    <<: *notebook
+    hostname: notebook-admin
+
+networks:
+  konya:
+    ipam: {config: [{subnet: 10.222.1.0/24}]}
+  ankara:
+    ipam: {config: [{subnet: 10.222.2.0/24}]}
 
 volumes:
   postgres_data:
