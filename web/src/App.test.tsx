@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "./App";
-import type { Device, Rule, Site } from "./api";
+import type { Device, FailoverReport, Rule, Site } from "./api";
 import { I18nProvider } from "./i18n";
 import { SessionProvider } from "./session";
 
@@ -43,6 +43,16 @@ const rule: Rule = {
   protocol: "tcp",
   ports: ["502"],
 };
+const report: FailoverReport = {
+  time: "2026-12-28T09:00:00Z",
+  problems: [],
+  error: "",
+  domain: "netbird.example.com",
+  active: true,
+  backup: { newest: "2026-12-28T06:15:00Z", size: 2_500_000, count: 9, last_run: "2026-12-28T06:15:00Z", error: "" },
+  standby: { name: "relay-2.example.com", last_seen: "2026-12-28T08:30:00Z", copied: "2026-12-28T06:15:00Z", cert_expires: "2027-02-20T00:00:00Z" },
+  cert_expires: "2027-02-20T00:00:00Z",
+};
 const me = { name: "ayse", role: "viewer", version: "test" };
 
 type Answer = [status: number, body: unknown] | "offline";
@@ -57,6 +67,7 @@ function server(answers: Record<string, Answer>) {
     "GET devices": [200, { source, total: 120, items: [device] }],
     "GET sites/konya": [200, { source, site: site("konya", "Konya", "down"), access: [rule] }],
     "GET devices/p1": [200, { source, device, reaches: [rule], reached_by: [], history: [{ time: "2026-12-28T09:00:00Z", connected: false }] }],
+    "GET failover": [200, { configured: true, report }],
     ...answers,
   };
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
@@ -177,6 +188,32 @@ describe("pages", () => {
     expect(screen.getByText("Missing")).toBeTruthy();
     expect(screen.getByText("No rule: there is no access.")).toBeTruthy();
     expect(screen.getByText("Lost")).toBeTruthy();
+  });
+
+  it("shows that the standby is ready", async () => {
+    server({});
+    open("/failover");
+    expect(await screen.findByText("Yedek sunucu devralmaya hazır görünüyor.")).toBeTruthy();
+    expect(screen.getByText("2,5 MB")).toBeTruthy();
+    expect(screen.queryByText("Yapılması gerekenler")).toBeNull();
+  });
+
+  it("tells what to do about a failed and an old backup", async () => {
+    const bad: FailoverReport = { ...report, problems: ["backup_old", "backup_failed"], backup: { ...report.backup, error: "no space left on device" } };
+    server({ "GET failover": [200, { configured: true, report: bad }] });
+    const user = open("/", "en");
+    await user.click(await screen.findByRole("link", { name: "Show details" }));
+    expect(await screen.findByText("Problems to repair: 2")).toBeTruthy();
+    expect(screen.getByText(/older than 13 hours/)).toBeTruthy();
+    expect(screen.getByText(/The last backup failed/)).toBeTruthy();
+    expect(screen.getByText("no space left on device")).toBeTruthy();
+    expect(screen.getAllByText(/docs\/deploy\/backup\.md/).length).toBe(2);
+  });
+
+  it("tells how to see backups if peergate runs elsewhere", async () => {
+    server({ "GET failover": [200, { configured: false, report: null }] });
+    open("/failover");
+    expect(await screen.findByText(/--dir/)).toBeTruthy();
   });
 
   it("knows what does not exist", async () => {

@@ -17,7 +17,10 @@ On the active server, as root:
    A `viewer` sees sites and devices, an `operator` also the audit log.
 4. Start it, for example as a systemd service:
 
-       peergate serve --netbird-url https://<domain> --netbird-token /etc/peergate/netbird-token
+       peergate serve --netbird-url https://<domain> --netbird-token /etc/peergate/netbird-token --dir /opt/peergate
+
+   With `--dir` (and `--backups`, if they are not in `/var/backups/peergate`) the
+   console also shows whether the next failover would work.
 
 ## Open
 The console only answers on the server itself (D-032). From your computer:
@@ -29,6 +32,11 @@ and then http://localhost:8480 in the browser.
 ## Good to know
 - "Connected" means connected to the management server. Devices keep reaching each
   other for a while without it, see [failover.md](deploy/failover.md).
+- Whether the standby copies the backups is known from its visits: `peergate backup
+  serve` notes them in `backup-served.json` beside the backups. The console cannot
+  see whether a backup was ever tried with `peergate restore --verify`.
+- "Missing" is a device that is offline although it was connected for at least 90 %
+  of the week before.
 - If NetBird does not answer, the console shows the last known state and says how
   old it is. This also survives a restart of peergate.
 - A site appears once the network plan is applied; see [plan.md](plan.md).

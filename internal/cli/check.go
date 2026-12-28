@@ -12,6 +12,7 @@ import (
 	"github.com/muskec06/peergate/internal/backup"
 	"github.com/muskec06/peergate/internal/deploy"
 	"github.com/muskec06/peergate/internal/hostcheck"
+	"github.com/muskec06/peergate/internal/readiness"
 )
 
 func runCheck(args []string, stdout, stderr io.Writer) int {
@@ -59,15 +60,12 @@ func report(results []hostcheck.Result, stdout io.Writer) int {
 	return 0
 }
 
-// defaultMaxAge lets one of the runs every six hours fail without an alarm.
-const defaultMaxAge = 13 * time.Hour
-
 func runCheckBackups(args []string, usage func(io.Writer), stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("check backups", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	dir := flags.String("dir", "", "")
 	out := flags.String("out", "", "")
-	maxAge := flags.Duration("max-age", defaultMaxAge, "")
+	maxAge := flags.Duration("max-age", readiness.BackupAge, "")
 	if err := flags.Parse(args); errors.Is(err, flag.ErrHelp) {
 		usage(stdout)
 		return 0

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/muskec06/peergate/internal/inventory"
 	"github.com/muskec06/peergate/internal/netbird"
+	"github.com/muskec06/peergate/internal/readiness"
 )
 
 // withDevices is a server whose NetBird cannot be reached any more, but was
@@ -118,5 +120,33 @@ func TestDetailsAndStatus(t *testing.T) {
 	s.netbird = nil
 	if status, body := get("status"); status != 200 || !strings.Contains(body, `"source":{"synced":null,"problem":"not_configured"}`) {
 		t.Errorf("without NetBird: %d %s", status, body)
+	}
+}
+
+func TestFailover(t *testing.T) {
+	s, cookie := withDevices(t)
+	get := func() string {
+		resp := s.do(call{method: "GET", path: "/api/v1/failover", cookie: cookie})
+		data, _ := io.ReadAll(resp.Body)
+		return strings.TrimSpace(string(data))
+	}
+	if got := get(); got != `{"configured":false,"report":null}` {
+		t.Error(got)
+	}
+	s.ready = readiness.New(t.TempDir(), t.TempDir())
+	if got := get(); got != `{"configured":true,"report":null}` {
+		t.Error(got)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	go s.ready.Run(ctx, time.Hour)
+	defer cancel()
+	for i := 0; s.ready.Current() == nil && i < 500; i++ {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if got := get(); !strings.Contains(got, `"problems":["unreadable"]`) {
+		t.Error(got)
+	}
+	if resp := s.do(call{method: "GET", path: "/api/v1/failover"}); resp.StatusCode != 401 {
+		t.Errorf("without login: %d", resp.StatusCode)
 	}
 }

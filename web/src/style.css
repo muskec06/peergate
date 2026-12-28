@@ -460,11 +460,25 @@ tbody tr:hover {
   display: grid;
   gap: 0.15rem;
 }
-.off {
-  opacity: 0.65;
+.off,
+.off .state {
+  color: var(--muted);
 }
 .spaced {
   margin-right: 0.6rem;
+}
+.todo {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.6rem;
+}
+.todo li {
+  padding: 0.75rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
 }
 .history {
   list-style: none;

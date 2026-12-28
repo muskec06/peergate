@@ -1,4 +1,4 @@
-import type { Page, Site, Status } from "../api";
+import type { Failover, Page, Site, Status } from "../api";
 import { useI18n } from "../i18n";
 import { Link } from "../router";
 import { siteColumns } from "./Sites";
@@ -11,6 +11,7 @@ export function Overview() {
   const { t } = useI18n();
   const status = useApi<Status>("status");
   const worst = useApi<Page<Site>>(`sites?sort=state&limit=${shown}`);
+  const failover = useApi<Failover>("failover", 60_000);
   const s = status.data;
   const problems = s ? s.sites.down + s.sites.degraded + s.sites.empty : 0;
   const total = s ? problems + s.sites.up : 0;
@@ -19,6 +20,12 @@ export function Overview() {
     <>
       <PageTitle>{t("overview.title")}</PageTitle>
       {status.error && <LoadError code={status.error} retry={status.reload} />}
+      {failover.data?.report && failover.data.report.problems.length > 0 && (
+        <Notice tone="warn">
+          <span>{t("overview.failover")}</span>
+          <Link href="/failover">{t("overview.failoverMore")}</Link>
+        </Notice>
+      )}
       {s && (
         <>
           <SourceNote source={s.source} />

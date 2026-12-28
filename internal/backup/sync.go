@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -40,6 +41,40 @@ type reply struct {
 
 const maxLine = 1 << 20
 
+// Served is what the other side has fetched. The server learns from it whether
+// the standby still copies, without any access to the standby.
+type Served struct {
+	Time time.Time `json:"time"`           // when the other side was here last
+	Name string    `json:"name,omitempty"` // of the newest backup it was sent
+}
+
+// It lies beside the backups; retention and list only touch names of backups.
+const servedName = "backup-served.json"
+
+// LoadServed returns what was fetched from dir; the error wraps
+// fs.ErrNotExist if nobody was here yet.
+func LoadServed(dir string) (Served, error) {
+	var s Served
+	data, err := os.ReadFile(filepath.Join(dir, servedName))
+	if err == nil {
+		err = json.Unmarshal(data, &s)
+	}
+	return s, err
+}
+
+func saveServed(dir, sent string) error {
+	old, err := LoadServed(dir)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		old = Served{} // unreadable: begin again
+	}
+	// Names of one domain sort by time.
+	data, err := json.Marshal(Served{time.Now().UTC(), max(old.Name, sent)})
+	if err != nil {
+		return err
+	}
+	return deploy.WriteFile(dir, servedName, data)
+}
+
 // Serve lets the other side list and read the backups of domain in dir, and
 // nothing else, until in ends.
 func Serve(dir, domain string, in io.Reader, out io.Writer) error {
@@ -50,6 +85,13 @@ func Serve(dir, domain string, in io.Reader, out io.Writer) error {
 	defer root.Close()
 	enc := json.NewEncoder(out)
 	lines := bufio.NewScanner(in)
+	visited, sent := false, ""
+	defer func() {
+		if visited {
+			// Not worth failing a copy; the console will say that nobody came.
+			_ = saveServed(dir, sent)
+		}
+	}()
 	for lines.Scan() {
 		command, name, _ := strings.Cut(lines.Text(), " ")
 		switch command {
@@ -61,9 +103,14 @@ func Serve(dir, domain string, in io.Reader, out io.Writer) error {
 			if err := enc.Encode(reply{Files: files}); err != nil {
 				return err
 			}
+			visited = true
 		case "get":
-			if err := serveFile(root, domain, name, out, enc); err != nil {
+			ok, err := serveFile(root, domain, name, out, enc)
+			if err != nil {
 				return err
+			}
+			if ok {
+				sent = max(sent, name)
 			}
 		default:
 			if err := enc.Encode(reply{Error: "unknown command"}); err != nil {
@@ -74,8 +121,8 @@ func Serve(dir, domain string, in io.Reader, out io.Writer) error {
 	return lines.Err()
 }
 
-func serveFile(root *os.Root, domain, name string, out io.Writer, enc *json.Encoder) error {
-	refuse := func() error { return enc.Encode(reply{Error: "no such backup"}) }
+func serveFile(root *os.Root, domain, name string, out io.Writer, enc *json.Encoder) (sent bool, err error) {
+	refuse := func() (bool, error) { return false, enc.Encode(reply{Error: "no such backup"}) }
 	if _, ok := parseName(name, domain); !ok {
 		return refuse()
 	}
@@ -92,13 +139,14 @@ func serveFile(root *os.Root, domain, name string, out io.Writer, enc *json.Enco
 		return refuse()
 	}
 	if err := enc.Encode(reply{Size: st.Size()}); err != nil {
-		return err
+		return false, err
 	}
 	sum := sha256.New()
 	if _, err := io.CopyN(io.MultiWriter(out, sum), f, st.Size()); err != nil {
-		return err
+		return false, err
 	}
-	return enc.Encode(reply{SHA256: hex.EncodeToString(sum.Sum(nil))})
+	err = enc.Encode(reply{SHA256: hex.EncodeToString(sum.Sum(nil))})
+	return err == nil, err
 }
 
 // list returns the backups of domain in dir, oldest first.

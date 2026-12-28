@@ -21,8 +21,10 @@ import (
 
 	"github.com/muskec06/peergate/internal/api"
 	"github.com/muskec06/peergate/internal/audit"
+	"github.com/muskec06/peergate/internal/deploy"
 	"github.com/muskec06/peergate/internal/inventory"
 	"github.com/muskec06/peergate/internal/netbird"
+	"github.com/muskec06/peergate/internal/readiness"
 	"github.com/muskec06/peergate/internal/store"
 )
 
@@ -49,6 +51,8 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	listen := fs.String("listen", "127.0.0.1:8480", "loopback `address` and port")
 	netbirdURL := fs.String("netbird-url", "", "`address` of NetBird, for example https://netbird.example.com")
 	tokenFile := fs.String("netbird-token", "", "`file` with an API token of a service user with the role auditor")
+	dir := fs.String("dir", "", "deployment `directory` on this server, to show the state of backups and standby")
+	backups := fs.String("backups", "/var/backups/peergate", "`directory` with the backups of this server")
 	interval := fs.Duration("interval", 30*time.Second, "time between two looks at NetBird")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -76,6 +80,11 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	defer s.Close()
 	log := slog.New(slog.NewTextHandler(stderr, nil))
 	var syncer *inventory.Syncer
+	if *dir != "" {
+		if _, err := deploy.Load(*dir); err != nil {
+			return fail(err)
+		}
+	}
 	if *netbirdURL != "" {
 		token, err := readSecret(*tokenFile)
 		if err != nil {
@@ -93,16 +102,21 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return fail(err)
 	}
+	// The database is closed only after the last sync.
+	var running sync.WaitGroup
+	defer running.Wait()
+	watching, cancel := context.WithCancel(ctx)
+	defer cancel()
 	if syncer != nil {
-		// The database is closed only after the last sync.
-		var running sync.WaitGroup
-		defer running.Wait()
-		syncing, cancel := context.WithCancel(ctx)
-		defer cancel()
-		running.Go(func() { syncer.Run(syncing, *interval) })
+		running.Go(func() { syncer.Run(watching, *interval) })
+	}
+	var ready *readiness.Watcher
+	if *dir != "" {
+		ready = readiness.New(*dir, *backups)
+		running.Go(func() { ready.Run(watching, time.Minute) })
 	}
 	server := &http.Server{
-		Handler:           api.New(s, syncer, log),
+		Handler:           api.New(s, syncer, ready, log),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      60 * time.Second,

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/muskec06/peergate/internal/inventory"
+	"github.com/muskec06/peergate/internal/readiness"
 	"github.com/muskec06/peergate/internal/store"
 )
 
@@ -67,6 +68,18 @@ func (s *Server) status(w http.ResponseWriter, _ *http.Request) {
 		for _, site := range snapshot.Sites {
 			out.Sites[site.State]++
 		}
+	}
+	s.reply(w, http.StatusOK, out)
+}
+
+// failover answers whether the next failover would work.
+func (s *Server) failover(w http.ResponseWriter, _ *http.Request) {
+	out := struct {
+		Configured bool              `json:"configured"`
+		Report     *readiness.Report `json:"report"` // null until the first look is done
+	}{Configured: s.ready != nil}
+	if s.ready != nil {
+		out.Report = s.ready.Current()
 	}
 	s.reply(w, http.StatusOK, out)
 }

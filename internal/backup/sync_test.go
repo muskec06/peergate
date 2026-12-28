@@ -71,6 +71,10 @@ func TestPull(t *testing.T) {
 	if err != nil || !slices.Equal(copied, []string{first, second}) || !st.LastSuccess.Equal(start.Add(-6*time.Hour)) {
 		t.Fatalf("state %+v, copied %v, err %v", st, copied, err)
 	}
+	served, err := LoadServed(remote)
+	if err != nil || served.Name != second || time.Since(served.Time) > time.Minute {
+		t.Errorf("served %+v, %v", served, err)
+	}
 	if got, err := os.ReadFile(filepath.Join(o.Out, first)); err != nil || string(got) != big {
 		t.Errorf("copy has %d bytes, err %v", len(got), err)
 	}
@@ -85,6 +89,10 @@ func TestPull(t *testing.T) {
 	st, copied, err = Pull(t.Context(), o)
 	if err != nil || len(copied) != 0 || !slices.Equal(names(t, o.Out), []string{first, second}) || !st.LastSuccess.Equal(start.Add(-6*time.Hour)) {
 		t.Errorf("state %+v, copied %v, err %v, files %v", st, copied, err, names(t, o.Out))
+	}
+
+	if again, err := LoadServed(remote); err != nil || again.Name != second || !again.Time.After(served.Time) {
+		t.Errorf("served %+v after a visit without anything new, %v", again, err)
 	}
 
 	// Retention is the standby's own.

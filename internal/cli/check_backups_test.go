@@ -8,6 +8,7 @@ import (
 
 	"github.com/muskec06/peergate/internal/deploy"
 	"github.com/muskec06/peergate/internal/hostcheck"
+	"github.com/muskec06/peergate/internal/readiness"
 )
 
 func TestCheckBackups(t *testing.T) {
@@ -40,7 +41,7 @@ func TestCheckBackups(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		r := checkBackups(dir, out, defaultMaxAge, now)
+		r := checkBackups(dir, out, readiness.BackupAge, now)
 		if len(r) != 2 || r[0].Level != tc.newest || r[1].Level != tc.last {
 			t.Errorf("%s: %+v", name, r)
 		}

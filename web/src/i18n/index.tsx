@@ -15,6 +15,7 @@ type Values = Record<string, string | number>;
 function build(language: Language) {
   const locale = language === "tr" ? "tr-TR" : "en-GB";
   const dateTime = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", timeZone });
+  const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone });
   const relative = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
   const number = new Intl.NumberFormat(locale);
   return {
@@ -24,7 +25,13 @@ function build(language: Language) {
         const value = values[name];
         return typeof value === "number" ? number.format(value) : (value ?? "");
       }),
+    bytes: (n: number) => {
+      const unit = n < 1e6 ? "kilobyte" : n < 1e9 ? "megabyte" : "gigabyte";
+      const value = n / { kilobyte: 1e3, megabyte: 1e6, gigabyte: 1e9 }[unit];
+      return new Intl.NumberFormat(locale, { style: "unit", unit, maximumFractionDigits: 1 }).format(value);
+    },
     dateTime: (iso: string) => dateTime.format(new Date(iso)),
+    date: (iso: string) => date.format(new Date(iso)),
     ago: (iso: string, now = Date.now()) => {
       const seconds = Math.min(0, Math.round((new Date(iso).getTime() - now) / 1000));
       if (seconds > -60) return relative.format(seconds, "second");

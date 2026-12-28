@@ -57,6 +57,35 @@ export type DeviceDetails = {
 };
 export type SiteDetails = { source: Source; site: Site; access: Rule[] };
 
+export type FailoverProblem =
+  | "unreadable"
+  | "not_active"
+  | "backup_none"
+  | "backup_old"
+  | "backup_failed"
+  | "backup_shrunk"
+  | "standby_none"
+  | "standby_never_came"
+  | "standby_late"
+  | "standby_copy_old"
+  | "standby_unreachable"
+  | "cert_missing"
+  | "cert_invalid"
+  | "cert_expiring"
+  | "standby_cert_invalid"
+  | "standby_cert_expiring";
+export type FailoverReport = {
+  time: string;
+  problems: FailoverProblem[];
+  error: string;
+  domain: string;
+  active: boolean;
+  backup: { newest: string | null; size: number; count: number; last_run: string | null; error: string };
+  standby: { name: string; last_seen: string | null; copied: string | null; cert_expires: string | null };
+  cert_expires: string | null;
+};
+export type Failover = { configured: boolean; report: FailoverReport | null };
+
 /** An error with a code of internal/api, or "offline" if there was no answer. */
 export class ApiError extends Error {
   constructor(
