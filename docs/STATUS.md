@@ -4,8 +4,8 @@ Each session does the first "pending" or "partial" step in the table below.
 Rules: CLAUDE.md -> "Session routine". When a phase ends, its gate step puts
 the next phase's table here.
 
-**Next step:** phase-7/03b-upgrades
-**Report counter:** 0/4 completed steps (interim report at 4; phase report at phase end)
+**Next step:** phase-7/04-load-test
+**Report counter:** 1/4 completed steps (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-28-phase-7-interim.md
 **Completed phases:** 0, 1, 2, 3, 4, 5, 6
 
@@ -31,13 +31,21 @@ the next phase's table here.
 | [02a-guide](steps/phase-7/02a-guide.md) | done | 86d6bd3 |
 | [02b-emergencies](steps/phase-7/02b-emergencies.md) | done | 52105e5 |
 | [03a-packages](steps/phase-7/03a-packages.md) | done | e27a658 |
-| [03b-upgrades](steps/phase-7/03b-upgrades.md) | pending | |
+| [03b-upgrades](steps/phase-7/03b-upgrades.md) | done | 1607d5d |
 | [04-load-test](steps/phase-7/04-load-test.md) | pending | |
 | [05-gate](steps/phase-7/05-gate.md) | pending | |
 
 ## Handover notes (last 3)
 
 Older notes: docs/history/phase-0.md, docs/history/phase-1.md, docs/history/phase-2.md, docs/history/phase-3.md, docs/history/phase-4.md, docs/history/phase-5.md, docs/history/phase-6.md, docs/history/phase-7.md
+
+### phase-7/03b-upgrades — done (1607d5d)
+- What exists: `peergate upgrade` (internal/cli/upgrade.go, `deploy.PlanUpgrade`, `deploy.Upgrade`, `deploy.OlderVersion`), docs/deploy/upgrade.md, scripts/upgrade-test.sh (CI job `upgrade`), deploy/upgrade-test/machines.yml (servers with Docker inside).
+- Measured 0.85.2 -> 0.86.0: API after 3 s, both clients (old and new version) after 6 s; back with the old peergate and the backup: API after 18 s, clients after 22 s.
+- Next step will use: machines.yml if the load test needs a server of its own.
+- Run: `scripts/upgrade-test.sh` (removes nothing, prints the command for it)
+- Decision: D-046.
+- Open/problem: NetBird 0.86.1 appeared on 2026-12-28, not taken yet (05-gate decides). Tested only on an empty server: going back with `--replace` on the same one is covered by install-test without a version change.
 
 ### phase-7/02b-emergencies — done (52105e5)
 - What exists: docs/guide.md followed on five bare Debian containers (server with Docker inside, computer, gateway, notebook, device): parts 2 to 6 work, the device answers 2 s after the notebook joined, also without the policy "Default"; the server came back by its timer 82 s after a reboot. docs/emergencies.md, docs/tr/, docs/pilot.md; `ownDB` (internal/cli/db.go).
@@ -51,13 +59,6 @@ Older notes: docs/history/phase-0.md, docs/history/phase-1.md, docs/history/phas
 - Next step will use: `scripts/release.sh v1.2.3` for the old and new binary of an upgrade test; the refusal of a newer database is in `store.migrate` and tested.
 - Run: `scripts/release.sh v0.0.0-try` (needs the built console; refuses to overwrite)
 - Open/problem: a new npm package of the console must be added to the licences in the script, it fails otherwise. A workflow for a tag needs the owner's word.
-
-### phase-7/02a-guide — done (86d6bd3)
-- What exists: docs/guide.md, `peergate setup` (internal/cli/setup.go, `netbird.SetUp`), docs test (internal/cli/docs_test.go: dead links, unknown options), README without plans.
-- Next step will use: docs/guide.md as it stands, on a bare Debian container (image `peergate-lab-debian` has systemd).
-- Run: `go test ./internal/cli -run Docs`
-- Decision: D-044.
-- Open/problem: menu names were read from the dashboard 2.104.0 image, check them again at an update. The binary must be built with `CGO_ENABLED=0`, otherwise it does not run on Alpine (done in 03a).
 
 ## Tried and rejected
 - (nothing yet)
