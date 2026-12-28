@@ -17,6 +17,7 @@ import (
 
 	"filippo.io/age"
 
+	"github.com/muskec06/peergate/internal/compose"
 	"github.com/muskec06/peergate/internal/deploy"
 )
 
@@ -30,7 +31,7 @@ type RestoreOptions struct {
 	// domain of that deployment.
 	Replace string
 
-	Docker Docker           // nil means the docker command
+	Docker compose.Docker   // nil means the docker command
 	Now    func() time.Time // nil means time.Now
 }
 
@@ -104,7 +105,7 @@ func knownPart(name string) bool {
 
 func (o *RestoreOptions) defaults() {
 	if o.Docker == nil {
-		o.Docker = dockerCommand
+		o.Docker = compose.Command
 	}
 	if o.Now == nil {
 		o.Now = time.Now
@@ -156,7 +157,7 @@ func (o RestoreOptions) tryLoad(ctx context.Context, u unpacked) (c Content, err
 			return c, err
 		}
 	}
-	return o.load(ctx, id, u)
+	return o.load(ctx, id, u, "")
 }
 
 func (o RestoreOptions) waitForPostgres(ctx context.Context, id string) error {
@@ -176,8 +177,9 @@ func (o RestoreOptions) waitForPostgres(ctx context.Context, id string) error {
 	}
 }
 
-// load fills the three empty databases in container id and looks at the result.
-func (o RestoreOptions) load(ctx context.Context, id string, u unpacked) (Content, error) {
+// load fills the three empty databases in container id, whose names may have a
+// suffix, and looks at the result.
+func (o RestoreOptions) load(ctx context.Context, id string, u unpacked, suffix string) (Content, error) {
 	c := Content{Manifest: u.manifest}
 	for _, db := range databases {
 		f, err := os.Open(u.files[dumpName(db)])
@@ -185,13 +187,13 @@ func (o RestoreOptions) load(ctx context.Context, id string, u unpacked) (Conten
 			return c, err
 		}
 		err = o.Docker(ctx, f, io.Discard, "exec", "--interactive", id,
-			"pg_restore", "--username=netbird", "--dbname="+db, "--exit-on-error", "--single-transaction", "--no-owner")
+			"pg_restore", "--username=netbird", "--dbname="+db+suffix, "--exit-on-error", "--single-transaction", "--no-owner")
 		f.Close()
 		if err != nil {
 			return c, fmt.Errorf("load database %s: %w", db, err)
 		}
 	}
-	accounts, err := o.count(ctx, id, "accounts")
+	accounts, err := o.count(ctx, id, "netbird"+suffix, "accounts")
 	if err != nil {
 		return c, err
 	}
@@ -201,14 +203,14 @@ func (o RestoreOptions) load(ctx context.Context, id string, u unpacked) (Conten
 	if accounts == 0 {
 		return c, errors.New("the backup holds no NetBird account: it was made before the first admin was created")
 	}
-	c.Peers, err = o.count(ctx, id, "peers")
+	c.Peers, err = o.count(ctx, id, "netbird"+suffix, "peers")
 	return c, err
 }
 
-func (o RestoreOptions) count(ctx context.Context, id, table string) (int, error) {
+func (o RestoreOptions) count(ctx context.Context, id, database, table string) (int, error) {
 	var out strings.Builder
 	err := o.Docker(ctx, nil, &out, "exec", id,
-		"psql", "--username=netbird", "--dbname=netbird", "--no-align", "--tuples-only", "--command=SELECT count(*) FROM "+table)
+		"psql", "--username=netbird", "--dbname="+database, "--no-align", "--tuples-only", "--command=SELECT count(*) FROM "+table)
 	if err != nil {
 		return 0, err
 	}
@@ -272,34 +274,43 @@ func Restore(ctx context.Context, o RestoreOptions) (c Content, err error) {
 	if err := writeDeployment(o.Dir, u); err != nil {
 		return c, err
 	}
-	if err := o.compose(ctx, "up", "--detach", "--wait", "postgres"); err != nil {
+	if _, err := o.project().Compose(ctx, "up", "--detach", "--wait", "postgres"); err != nil {
 		return c, err
 	}
-	// Created, not started: the volume can be filled, and NetBird waits for the user.
-	if err := o.compose(ctx, "create", "netbird-server"); err != nil {
-		return c, err
-	}
-	postgres, err := o.containerOf(ctx, "postgres")
+	postgres, err := o.project().One(ctx, "postgres", false)
 	if err != nil {
 		return c, err
 	}
-	server, err := o.containerOf(ctx, "netbird-server")
-	if err != nil {
-		return c, err
-	}
-	if c, err = o.load(ctx, postgres, u); err != nil {
+	if c, err = o.load(ctx, postgres.ID, u, ""); err != nil {
 		return c, err
 	}
 	c.Replaced = replaced
+	if err := o.fillVolume(ctx, u); err != nil {
+		return c, err
+	}
+	if _, err := o.project().Compose(ctx, "stop", "postgres"); err != nil {
+		return c, err
+	}
+	// It has the data now, also if it is a standby.
+	return c, deploy.SaveActivation(o.Dir, true, o.Now())
+}
+
+// fillVolume unpacks the data volume. The container of NetBird is created for
+// it, but not started.
+func (o RestoreOptions) fillVolume(ctx context.Context, u unpacked) error {
+	if _, err := o.project().Compose(ctx, "create", "netbird-server"); err != nil {
+		return err
+	}
+	server, err := o.project().One(ctx, "netbird-server", true)
+	if err != nil {
+		return err
+	}
 	volume, err := os.Open(u.files[volumeName])
 	if err != nil {
-		return c, err
+		return err
 	}
 	defer volume.Close()
-	if err := o.Docker(ctx, volume, io.Discard, "cp", "--archive", "-", server+":/var/lib"); err != nil {
-		return c, err
-	}
-	return c, o.compose(ctx, "stop", "postgres")
+	return o.Docker(ctx, volume, io.Discard, "cp", "--archive", "-", server.ID+":/var/lib")
 }
 
 // existing describes what a restore would replace, or returns "". A directory
@@ -372,25 +383,8 @@ func (o RestoreOptions) removeProject(ctx context.Context) error {
 	return nil
 }
 
-func (o RestoreOptions) compose(ctx context.Context, args ...string) error {
-	// The profile holds NetBird on a standby and is unknown, thus harmless, on a primary.
-	base := []string{"compose", "--project-name", o.Project, "--project-directory", o.Dir,
-		"--file", filepath.Join(o.Dir, "docker-compose.yml"), "--profile", "active", "--progress", "quiet"}
-	return o.Docker(ctx, nil, io.Discard, append(base, args...)...)
-}
-
-func (o RestoreOptions) containerOf(ctx context.Context, service string) (string, error) {
-	var out strings.Builder
-	err := o.Docker(ctx, nil, &out, "ps", "--all", "--quiet",
-		"--filter=label=com.docker.compose.project="+o.Project, "--filter=label=com.docker.compose.service="+service)
-	if err != nil {
-		return "", err
-	}
-	ids := strings.Fields(out.String())
-	if len(ids) != 1 {
-		return "", fmt.Errorf("expected one container of service %s, found %d", service, len(ids))
-	}
-	return ids[0], nil
+func (o RestoreOptions) project() compose.Project {
+	return compose.Project{Name: o.Project, Dir: o.Dir, Docker: o.Docker}
 }
 
 // writeDeployment writes the files of the deployment into dir, which is empty
@@ -420,4 +414,117 @@ func writeDeployment(dir string, u unpacked) error {
 		return os.MkdirAll(filepath.Join(dir, deploy.CertDir), 0o700)
 	}
 	return nil
+}
+
+// Suffixes of the databases while ReplaceData runs and of the ones it replaced.
+const (
+	incoming = "_incoming"
+	replaced = "_replaced"
+)
+
+// ReplaceData loads a backup into the existing deployment in o.Dir, whose
+// PostgreSQL runs and whose NetBird does not. The files of the deployment stay.
+// The databases change in one moment at the end or not at all; the old ones are
+// kept under other names until the next time.
+func ReplaceData(ctx context.Context, o RestoreOptions) (c Content, err error) {
+	o.defaults()
+	key, err := LoadKey(o.KeyFile)
+	if err != nil {
+		return c, err
+	}
+	info, err := deploy.Load(o.Dir)
+	if err != nil {
+		return c, err
+	}
+	postgres, err := o.project().One(ctx, "postgres", false)
+	if err != nil {
+		return c, err
+	}
+	removeLeftovers(o.Dir, ".peergate-restore-*")
+	u, err := unpack(o.File, key, o.Dir)
+	if err != nil {
+		return c, err
+	}
+	defer u.remove()
+	if u.manifest.Domain != info.Domain {
+		return c, fmt.Errorf("the backup is for %s, this deployment for %s", u.manifest.Domain, info.Domain)
+	}
+	if err := o.checkVersion(ctx, u.manifest); err != nil {
+		return c, err
+	}
+	same, err := deploy.SameSecrets(u.files[deployPrefix+deploy.SecretsName], filepath.Join(o.Dir, deploy.SecretsName))
+	if err != nil {
+		return c, err
+	}
+	if !same {
+		return c, fmt.Errorf("this server has other secrets than the backup and could not read its data; it was not set up with the %s of the other server", deploy.SecretsName)
+	}
+
+	sql := func(statements ...string) error {
+		args := []string{"exec", postgres.ID, "psql", "--username=netbird", "--dbname=postgres", "--quiet", "--set=ON_ERROR_STOP=1"}
+		for _, s := range statements {
+			args = append(args, "--command="+s)
+		}
+		return o.Docker(ctx, nil, io.Discard, args...)
+	}
+	var prepare, swap []string
+	for _, db := range databases {
+		prepare = append(prepare, "DROP DATABASE IF EXISTS "+db+incoming, "CREATE DATABASE "+db+incoming)
+		swap = append(swap,
+			fmt.Sprintf("ALTER DATABASE %s RENAME TO %s", db, db+replaced),
+			fmt.Sprintf("ALTER DATABASE %s RENAME TO %s", db+incoming, db))
+	}
+	if err := sql(prepare...); err != nil {
+		return c, err
+	}
+	if c, err = o.load(ctx, postgres.ID, u, incoming); err != nil {
+		return c, err
+	}
+	if err := o.fillVolume(ctx, u); err != nil {
+		return c, err
+	}
+	// Only now the copies of the time before last go.
+	var drop []string
+	for _, db := range databases {
+		drop = append(drop, "DROP DATABASE IF EXISTS "+db+replaced)
+	}
+	if err := sql(drop...); err != nil {
+		return c, err
+	}
+	// One command string is one transaction.
+	return c, sql(strings.Join(swap, "; "))
+}
+
+// checkVersion refuses to give the data of a newer NetBird to an older one. The
+// other way round NetBird updates the data itself.
+func (o RestoreOptions) checkVersion(ctx context.Context, m Manifest) error {
+	const service = "netbird-server"
+	out, err := o.project().Compose(ctx, "config", "--images")
+	if err != nil {
+		return err
+	}
+	_, theirs, _ := strings.Cut(m.Images[service], ":")
+	for image := range strings.Lines(out) {
+		name, ours, _ := strings.Cut(strings.TrimSpace(image), ":")
+		if strings.HasSuffix(name, service) && older(ours, theirs) {
+			return fmt.Errorf("the backup is from NetBird %s, this server has %s; run \"peergate init --force\" here with the peergate version of the other server first", theirs, ours)
+		}
+	}
+	return nil
+}
+
+// older compares versions such as 0.86.0. What is not a version is not older.
+func older(a, b string) bool {
+	x, y := strings.Split(a, "."), strings.Split(b, ".")
+	for i := range min(len(x), len(y)) {
+		m, errM := strconv.Atoi(x[i])
+		n, errN := strconv.Atoi(y[i])
+		if errM != nil || errN != nil {
+			return false
+		}
+		if m != n {
+			return m < n
+		}
+	}
+	return false
 }

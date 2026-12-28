@@ -15,6 +15,7 @@ import (
 
 	"filippo.io/age"
 
+	"github.com/muskec06/peergate/internal/compose"
 	"github.com/muskec06/peergate/internal/deploy"
 )
 
@@ -24,7 +25,7 @@ var start = time.Date(2027, 1, 15, 3, 0, 0, 0, time.UTC)
 
 // fakeDocker answers like a running deployment. fail names a database whose
 // dump breaks off in the middle.
-func fakeDocker(fail string) Docker {
+func fakeDocker(fail string) compose.Docker {
 	return func(_ context.Context, _ io.Reader, w io.Writer, args ...string) error {
 		switch line := strings.Join(args, " "); {
 		case args[0] == "ps" && strings.Contains(line, "service=postgres"):
@@ -159,7 +160,7 @@ func TestFailedRunLeavesNothing(t *testing.T) {
 		t.Errorf("state %+v, err %v", saved, err)
 	}
 	o.Docker = func(context.Context, io.Reader, io.Writer, ...string) error { return nil } // no container
-	if _, err := Run(t.Context(), o); err == nil || !strings.Contains(err.Error(), "running container") {
+	if _, err := Run(t.Context(), o); err == nil || !strings.Contains(err.Error(), "container of service") {
 		t.Errorf("stopped server: err = %v", err)
 	}
 }

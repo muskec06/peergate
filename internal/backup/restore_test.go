@@ -21,6 +21,7 @@ type host struct {
 	containers, volumes []string
 	failOn              string // part of a command that fails
 	calls               []string
+	images              string            // configured in the Compose file
 	loaded              map[string]string // container/database to dump
 }
 
@@ -38,8 +39,9 @@ func (h *host) docker(_ context.Context, stdin io.Reader, w io.Writer, args ...s
 		h.volumes = nil
 	case args[0] == "ps" && has("service="):
 		_, service, _ := strings.Cut(line, "service=")
+		service, _, _ = strings.Cut(service, " ")
 		if slices.Contains(h.containers, service) {
-			io.WriteString(w, service)
+			io.WriteString(w, service+" image")
 		}
 	case args[0] == "ps":
 		io.WriteString(w, strings.Join(h.containers, "\n"))
@@ -53,6 +55,8 @@ func (h *host) docker(_ context.Context, stdin io.Reader, w io.Writer, args ...s
 	case args[0] == "compose" && has(" create "):
 		h.containers = append(h.containers, "netbird-server")
 		h.volumes = append(h.volumes, "netbird_data")
+	case args[0] == "compose" && has("config --images"):
+		io.WriteString(w, h.images)
 	case has("pg_restore"):
 		data, _ := io.ReadAll(stdin)
 		_, db, _ := strings.Cut(line, "--dbname=")
@@ -131,6 +135,9 @@ func TestRestoreOnEmptyHost(t *testing.T) {
 	}
 	if len(h.loaded) != 3 || h.loaded["postgres/netbird_idp"] != "PGDMPnetbird_idp" {
 		t.Errorf("loaded %v", h.loaded)
+	}
+	if a, _, err := deploy.LoadActivation(o.Dir); err != nil || !a.Active {
+		t.Errorf("activation %+v, err %v", a, err)
 	}
 	for _, c := range h.calls {
 		if strings.Contains(c, "netbird-server") && (strings.Contains(c, " up ") || strings.Contains(c, "start")) {
@@ -290,5 +297,62 @@ func TestForgedBackup(t *testing.T) {
 	}
 	if len(h.calls) > 0 {
 		t.Errorf("calls %v", h.calls)
+	}
+}
+
+func TestReplaceData(t *testing.T) {
+	o, h, b := restoreSetup(t)
+	o.Dir = b.Dir
+	h.containers = []string{"postgres"}
+	h.images = "netbirdio/netbird-server:0.86.0\npostgres:17"
+	c, err := ReplaceData(t.Context(), o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Peers != 7 || len(h.loaded) != 3 || h.loaded["postgres/netbird_idp_incoming"] != "PGDMPnetbird_idp" {
+		t.Errorf("content %+v, loaded %v", c, h.loaded)
+	}
+	last := h.calls[len(h.calls)-1]
+	if strings.Count(last, "RENAME TO") != 6 || strings.Count(last, "--command=") != 1 {
+		t.Errorf("the databases are not exchanged in one transaction: %s", last)
+	}
+
+	// Whatever fails before, the databases in use are not touched.
+	for _, step := range []string{"CREATE DATABASE", "--dbname=netbird_activity_incoming", "FROM peers", " create ", "cp --archive"} {
+		h.failOn, h.calls = step, nil
+		if _, err := ReplaceData(t.Context(), o); err == nil {
+			t.Errorf("%q: no error", step)
+		}
+		for _, c := range h.calls {
+			if strings.Contains(c, "RENAME") || strings.Contains(c, "_replaced") {
+				t.Errorf("%q: %s", step, c)
+			}
+		}
+		if left, _ := filepath.Glob(filepath.Join(o.Dir, ".peergate-restore-*")); left != nil {
+			t.Errorf("%q: decrypted files left behind", step)
+		}
+	}
+	h.failOn = ""
+
+	h.images = "netbirdio/netbird-server:0.85.9"
+	if _, err := ReplaceData(t.Context(), o); err == nil || !strings.Contains(err.Error(), "from NetBird 0.86.0") {
+		t.Errorf("older NetBird here: err = %v", err)
+	}
+	h.images = "netbirdio/netbird-server:0.86.0"
+	other, _ := setup(t)
+	o.Dir = other.Dir
+	if _, err := ReplaceData(t.Context(), o); err == nil || !strings.Contains(err.Error(), "other secrets") {
+		t.Errorf("other secrets: err = %v", err)
+	}
+}
+
+func TestOlder(t *testing.T) {
+	for _, tc := range []struct {
+		a, b string
+		want bool
+	}{{"0.86.0", "0.86.0", false}, {"0.86.0", "0.100.0", true}, {"0.87.0", "0.86.9", false}, {"latest", "0.86.0", false}, {"0.86.0", "", false}} {
+		if older(tc.a, tc.b) != tc.want {
+			t.Errorf("older(%q, %q) = %v", tc.a, tc.b, !tc.want)
+		}
 	}
 }

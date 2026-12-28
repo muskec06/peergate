@@ -10,14 +10,17 @@ a real server happens only in the pilot phase.
 3. `peergate check host --dir /opt/peergate` must show no `fail`.
 4. Allow 443/tcp in the provider firewall only from your own address for now.
    Until the first admin exists, anyone who reaches the server can create it.
-5. In `/opt/peergate`, first start:
-   `NB_SETUP_PAT_ENABLED=true docker compose up -d`
+5. First start: `NB_SETUP_PAT_ENABLED=true peergate start --dir /opt/peergate`
 6. Create the first admin with `POST /api/setup` and `"create_pat": true`; the
    answer holds the API token for peergate. `bootstrap` in scripts/lib.sh shows
    the request. A command for this step does not exist yet.
-7. `docker compose up -d` once more, without the variable: this turns token
-   creation at setup off again (D-019).
-8. Open the firewall for the ports in hardening.md.
+7. `peergate start --dir /opt/peergate` once more, without the variable: this
+   turns token creation at setup off again (D-019).
+8. Install the timers below.
+9. Open the firewall for the ports in hardening.md.
+
+Always start NetBird with `peergate start`, not with `docker compose up`: it looks
+at the other server first. Docker itself never starts the NetBird container.
 
 ## With a standby: two more DNS names
 
@@ -40,9 +43,45 @@ To add this to a server that is in use, start the standby first, then render the
 primary again with `--force` and run `docker compose up -d`: the built-in relay
 stops at that moment and the devices change over within seconds.
 
-Standby: the same with `--role standby --secrets <copy of the primary's .env>`.
-Its NetBird server does not start by itself; activating it is part of the
-failover (Phase 2). Never start it while the primary runs.
+Then render the standby with `--role standby --secrets <copy of the primary's
+.env>`, start it once with `docker compose up -d` (database, Traefik and relay
+only) and install the same timers. It runs no NetBird until a failover; see
+[failover.md](failover.md).
+
+## Timers, the same on both servers
+
+Each command does nothing on the server it is not meant for, so nothing has to be
+switched over after a failover.
+
+| Command (options `--dir`, `--out` and so on as in backup.md) | How often |
+| --- | --- |
+| `peergate start --if-down` | every minute |
+| `peergate backup --if-active` | every six hours |
+| `peergate backup pull` | every hour |
+
+The first one brings NetBird back after a reboot or a crash. If the other server
+took over meanwhile, it makes this server passive instead, and it fails loudly if
+NetBird runs on both. Unit files, as `/etc/systemd/system/peergate-start.service`
+and `.timer`; the others look the same (backup.md):
+
+    [Unit]
+    Description=Start NetBird if this is the active server
+    Requires=docker.service
+    After=docker.service network-online.target
+
+    [Service]
+    Type=oneshot
+    ExecStart=/usr/local/bin/peergate start --if-down --dir /opt/peergate
+
+    [Unit]
+    Description=Start NetBird if this is the active server
+
+    [Timer]
+    OnBootSec=30s
+    OnUnitActiveSec=1min
+
+    [Install]
+    WantedBy=timers.target
 
 `scripts/install-test.sh` does all of this on the local machine with a test CA,
 two clients and a restart, and removes everything afterwards.

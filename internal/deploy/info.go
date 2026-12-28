@@ -31,6 +31,18 @@ func (i Info) OwnRelay() string {
 	return i.Relays[0]
 }
 
+// OtherRelay is the DNS name of the relay on the other server, or "". It leads
+// to that server whichever of the two is active.
+func (i Info) OtherRelay() string {
+	switch {
+	case len(i.Relays) != 2:
+		return ""
+	case i.Role == Standby:
+		return i.Relays[0]
+	}
+	return i.Relays[1]
+}
+
 // Load reads what Init rendered into dir.
 func Load(dir string) (Info, error) {
 	var info Info

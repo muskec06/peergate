@@ -21,7 +21,7 @@ services:
       - "443:443"
     command:
       - "--log.level=INFO"
-      - "--providers.file.filename=/etc/traefik/dynamic.yaml"
+      - "--providers.file.directory=/etc/traefik/dynamic"
       - "--entrypoints.web.address=:80"
       - "--entrypoints.web.http.redirections.entrypoint.to=websecure"
       - "--entrypoints.web.http.redirections.entrypoint.scheme=https"
@@ -44,7 +44,8 @@ services:
       CF_DNS_API_TOKEN: ${CF_DNS_API_TOKEN:?missing in .env}
 {{- end}}
     volumes:
-      - ./traefik.yaml:/etc/traefik/dynamic.yaml:ro
+      # The directory, not the file: Traefik has to see when peergate replaces it.
+      - ./traefik:/etc/traefik/dynamic:ro
 {{- if .ACME}}
       - acme_data:/acme
 {{- else}}
@@ -73,7 +74,11 @@ services:
 
   netbird-server:
     image: netbirdio/netbird-server:{{.Versions.NetBird}}
-    restart: unless-stopped
+    # Docker must not start NetBird when a server comes back after the other one
+    # took over, and would do so with "on-failure" as well. After a reboot or a
+    # crash the timer with "peergate start --if-down" does it, which looks at the
+    # other server first.
+    restart: "no"
 {{- if .Standby}}
     # Never started by a plain "docker compose up": two active management
     # servers would corrupt the network state. A human activates the standby.

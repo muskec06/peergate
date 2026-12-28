@@ -12,9 +12,8 @@ import (
 
 // planned lists subcommands that exist in the plan but are not built yet.
 var planned = map[string]string{
-	"failover": "bring the standby server into service",
-	"plan":     "validate, diff and export the network plan",
-	"serve":    "run the API and web console",
+	"plan":  "validate, diff and export the network plan",
+	"serve": "run the API and web console",
 }
 
 // commands lists the subcommands that work.
@@ -22,10 +21,13 @@ var commands = map[string]struct {
 	help string
 	run  func(args []string, stdout, stderr io.Writer) int
 }{
-	"backup":  {"write an encrypted backup of the server", runBackup},
-	"check":   {"check whether this host is fit for a deployment", runCheck},
-	"init":    {"render the deployment for a primary or standby server", runInit},
-	"restore": {"rebuild a server from a backup, or prove that a backup is usable", runRestore},
+	"backup":   {"write an encrypted backup of the server", runBackup},
+	"check":    {"check whether this host is fit for a deployment", runCheck},
+	"failover": {"make this server the active one, with the data of a backup", runFailover},
+	"start":    {"start the deployment, unless the other server is active", runStart},
+	"stop":     {"stop NetBird here, so that the other server can take over", runStop},
+	"init":     {"render the deployment for a primary or standby server", runInit},
+	"restore":  {"rebuild a server from a backup, or prove that a backup is usable", runRestore},
 }
 
 // Run executes the CLI and returns the process exit code.

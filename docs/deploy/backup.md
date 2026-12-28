@@ -71,6 +71,9 @@ regularly: only a backup that was loaded once is known to work.
 
 ## Restoring a server
 
+This is for a new or an empty server. If the standby is there, use
+[failover.md](failover.md) instead.
+
 Needed: a host that passes `peergate check host`, the backup and the private key.
 
 1. Make sure the old server is off or cannot be reached any more. Two servers for
@@ -79,7 +82,7 @@ Needed: a host that passes `peergate check host`, the backup and the private key
 3. `peergate restore --file <backup> --key peergate-backup.key --out /opt/peergate`
 4. Delete the key from the server.
 5. `peergate check host --dir /opt/peergate`
-6. In `/opt/peergate`: `docker compose up -d`
+6. `peergate start --dir /opt/peergate`
 7. Point the DNS record of the domain to the new server. The devices reconnect by
    themselves with their old addresses; nobody enrolls again.
 
@@ -109,7 +112,7 @@ does not prove who made the file.
 
     [Service]
     Type=oneshot
-    ExecStart=/usr/local/bin/peergate backup --dir /opt/peergate --out /var/backups/peergate --recipient age1...
+    ExecStart=/usr/local/bin/peergate backup --if-active --dir /opt/peergate --out /var/backups/peergate --recipient age1...
 
 `/etc/systemd/system/peergate-backup.timer`:
 

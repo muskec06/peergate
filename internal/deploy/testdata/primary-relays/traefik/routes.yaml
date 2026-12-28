@@ -1,5 +1,5 @@
 # Traefik routes. Rendered by "peergate init"; run it again instead of editing
-# this file.
+# this file. "peergate failover" and "peergate stop" render it again as well.
 http:
   routers:
     netbird-grpc:
@@ -23,6 +23,12 @@ http:
       priority: 1
       tls:
         certResolver: letsencrypt
+    relay:
+      rule: "Host(`relay1.example.com`)"
+      entryPoints: [websecure]
+      service: relay
+      tls:
+        certResolver: letsencrypt
   services:
     netbird-grpc:
       loadBalancer:
@@ -36,3 +42,7 @@ http:
       loadBalancer:
         servers:
           - url: "http://dashboard:80"
+    relay:
+      loadBalancer:
+        servers:
+          - url: "http://relay:80"

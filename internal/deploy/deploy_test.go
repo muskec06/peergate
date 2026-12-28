@@ -55,7 +55,7 @@ func TestGolden(t *testing.T) {
 		"primary": primary(""), "standby": standby, "primary-relays": primaryRelays, "standby-relays": standbyRelays,
 	} {
 		dir := golden
-		files, err := render(o)
+		files, err := render(o, o.Role == Primary)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -138,7 +138,7 @@ func TestChangedFileNeedsForce(t *testing.T) {
 	if err := os.WriteFile(edited, []byte("edited"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(filepath.Join(dir, "traefik.yaml")); err != nil {
+	if err := os.Remove(filepath.Join(dir, routesName)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -146,14 +146,14 @@ func TestChangedFileNeedsForce(t *testing.T) {
 	if read(t, edited) != "edited" {
 		t.Error("the edited file was overwritten")
 	}
-	if _, err := os.Stat(filepath.Join(dir, "traefik.yaml")); err == nil {
+	if _, err := os.Stat(filepath.Join(dir, routesName)); err == nil {
 		t.Error("a refused run wrote a file")
 	}
 
 	o := primary(dir)
 	o.Force = true
 	states := mustInit(t, o)
-	if states["config.yaml"] != Updated || states["traefik.yaml"] != Created || states[SecretsName] != Unchanged {
+	if states["config.yaml"] != Updated || states[routesName] != Created || states[SecretsName] != Unchanged {
 		t.Errorf("states: %v", states)
 	}
 	if read(t, edited) == "edited" || read(t, dir, SecretsName) != secrets {

@@ -1,0 +1,260 @@
+// Package failover decides which of the two servers runs NetBird. Two at the
+// same time would hand out different network states, so every way to start it
+// looks at the other server first. Nothing here is ever called without a human
+// or a unit file that a human installed, and a server never becomes active by
+// itself (D-006).
+package failover
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/muskec06/peergate/internal/backup"
+	"github.com/muskec06/peergate/internal/compose"
+	"github.com/muskec06/peergate/internal/deploy"
+)
+
+// Server is the deployment on this host.
+type Server struct {
+	compose.Project
+	Info  deploy.Info
+	Probe Probe
+	Now   func() time.Time
+	// StartTimeout is how long NetBird may take until its API answers.
+	StartTimeout time.Duration
+}
+
+// Open loads the deployment in dir.
+func Open(dir, project string) (*Server, error) {
+	dir, err := filepath.Abs(dir)
+	if err != nil {
+		return nil, err
+	}
+	info, err := deploy.Load(dir)
+	if err != nil {
+		return nil, err
+	}
+	return &Server{
+		Project: compose.Project{Name: project, Dir: dir, Docker: compose.Command},
+		Info:    info, Probe: probeHTTPS, Now: time.Now, StartTimeout: 2 * time.Minute,
+	}, nil
+}
+
+// ErrOtherActive means that NetBird answers on the other server.
+var ErrOtherActive = errors.New("the other server is active")
+
+// checkOther fails if the other server runs NetBird. It asks at the address of
+// the other relay, which does not change at a failover, and at the domain,
+// unless NetBird runs here and the domain may lead to this server.
+func (s *Server) checkOther(ctx context.Context, runningHere bool) error {
+	if other := s.Info.OtherRelay(); other != "" && s.Probe(ctx, other+":443", s.Info.Domain) == nil {
+		return fmt.Errorf("%w: NetBird for %s answers at %s", ErrOtherActive, s.Info.Domain, other)
+	}
+	if !runningHere && s.Probe(ctx, s.Info.Domain+":443", s.Info.Domain) == nil {
+		return fmt.Errorf("%w: NetBird answers at %s, but does not run here", ErrOtherActive, s.Info.Domain)
+	}
+	return nil
+}
+
+func (s *Server) running(ctx context.Context) (bool, error) {
+	list, err := s.Containers(ctx, "netbird-server", false)
+	return len(list) > 0, err
+}
+
+// StartOptions describes a start.
+type StartOptions struct {
+	// IfDown does nothing if NetBird runs or this server is not the active one.
+	// For the timer that brings the server back after a reboot.
+	IfDown bool
+	// Activate makes this server the active one with the data it has. It is for
+	// taking back a stop, not for a failover.
+	Activate bool
+}
+
+// Start brings up the deployment, with NetBird if this server is active. It
+// reports whether it did anything.
+func (s *Server) Start(ctx context.Context, o StartOptions) (started bool, err error) {
+	a, decided, err := deploy.LoadActivation(s.Dir)
+	if err != nil {
+		return false, err
+	}
+	running, err := s.running(ctx)
+	if err != nil {
+		return false, err
+	}
+	if !a.Active && !o.Activate {
+		if o.IfDown && !running {
+			return false, nil
+		}
+		if running {
+			return false, errors.New("NetBird runs here, but this server is not the active one; stop it with: peergate stop")
+		}
+		return false, errors.New("this server is not the active one; to change that see docs/deploy/failover.md")
+	}
+	if o.Activate && !a.Active && !decided {
+		return false, errors.New("this server was never active and has no data; use: peergate failover")
+	}
+	if err := s.checkOther(ctx, running); err != nil {
+		if running {
+			return false, fmt.Errorf("TWO ACTIVE SERVERS: %w; decide which one stays and run \"peergate stop\" on the other", err)
+		}
+		// The other one took over while this server was off. Stepping back is
+		// safe without a human; only becoming active is not.
+		return false, errors.Join(fmt.Errorf("NetBird was not started, and this server is passive from now on: %w", err), s.Stop(ctx))
+	}
+	if o.IfDown && running {
+		return false, nil
+	}
+	if !a.Active {
+		if err := deploy.SaveActivation(s.Dir, true, s.Now()); err != nil {
+			return false, err
+		}
+	}
+	_, err = s.Compose(ctx, "up", "--detach")
+	return err == nil, err
+}
+
+// Stop ends NetBird on this server and makes sure that it stays stopped. The
+// relay and the database go on, the relay after a short interruption.
+func (s *Server) Stop(ctx context.Context) error {
+	// The decision first: if stopping fails, at least nothing starts it again.
+	if err := deploy.SaveActivation(s.Dir, false, s.Now()); err != nil {
+		return err
+	}
+	var running []string
+	for _, service := range []string{"netbird-server", "dashboard"} {
+		list, err := s.Containers(ctx, service, false)
+		if err != nil {
+			return err
+		}
+		for _, c := range list {
+			running = append(running, c.ID)
+		}
+	}
+	if len(running) > 0 {
+		if _, err := s.Output(ctx, append([]string{"stop"}, running...)...); err != nil {
+			return err
+		}
+	}
+	// Traefik refuses new connections for the domain by now, but ends the ones
+	// it has only with a restart. The devices then look up the domain again.
+	proxy, err := s.Containers(ctx, "traefik", false)
+	if err != nil {
+		return err
+	}
+	for _, c := range proxy {
+		if _, err := s.Output(ctx, "restart", c.ID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Plan is what a failover would do.
+type Plan struct {
+	Backup  string // path
+	Created time.Time
+	Age     time.Duration
+	Count   int
+}
+
+// Plan finds the newest backup in dir, or looks at the given file.
+func (s *Server) Plan(dir, file string) (Plan, error) {
+	if file != "" {
+		created, ok := backup.Created(filepath.Base(file), s.Info.Domain)
+		if !ok {
+			return Plan{}, fmt.Errorf("%s is not named like a backup of %s", file, s.Info.Domain)
+		}
+		if _, err := os.Stat(file); err != nil {
+			return Plan{}, err
+		}
+		return Plan{file, created, s.Now().Sub(created), 1}, nil
+	}
+	h, err := backup.Look(dir, s.Info.Domain)
+	if err != nil {
+		return Plan{}, err
+	}
+	if h.Count == 0 {
+		return Plan{}, fmt.Errorf("no backup of %s in %s", s.Info.Domain, dir)
+	}
+	return Plan{filepath.Join(dir, h.Newest), h.Created, s.Now().Sub(h.Created), h.Count}, nil
+}
+
+// CheckReady fails if this server cannot take over now.
+func (s *Server) CheckReady(ctx context.Context, otherIsOff bool) error {
+	running, err := s.running(ctx)
+	if err != nil {
+		return err
+	}
+	if running {
+		return errors.New("NetBird runs on this server already")
+	}
+	if otherIsOff {
+		return nil
+	}
+	return s.checkOther(ctx, false)
+}
+
+// Result describes a finished failover.
+type Result struct {
+	Content backup.Content
+	Restore time.Duration // until the data was loaded
+	API     time.Duration // until the API answered, from the beginning
+	// CertErr is a problem that devices will have with the certificate.
+	CertErr error
+}
+
+// Failover makes this server the active one with the data of a backup. If it
+// fails before the data is replaced, nothing has changed.
+func (s *Server) Failover(ctx context.Context, p Plan, keyFile string, otherIsOff bool) (Result, error) {
+	var r Result
+	if err := s.CheckReady(ctx, otherIsOff); err != nil {
+		return r, err
+	}
+	began := time.Now()
+	if _, err := s.Compose(ctx, "up", "--detach", "--wait", "postgres"); err != nil {
+		return r, err
+	}
+	var err error
+	r.Content, err = backup.ReplaceData(ctx, backup.RestoreOptions{
+		File: p.Backup, KeyFile: keyFile, Dir: s.Dir, Project: s.Name, Docker: s.Docker,
+	})
+	if err != nil {
+		return r, fmt.Errorf("the backup was not restored, nothing has changed: %w", err)
+	}
+	r.Restore = time.Since(began)
+	if err := deploy.SaveActivation(s.Dir, true, s.Now()); err != nil {
+		return r, err
+	}
+	if _, err := s.Compose(ctx, "up", "--detach"); err != nil {
+		return r, err
+	}
+	r.CertErr, err = s.waitForAPI(ctx)
+	r.API = time.Since(began)
+	return r, err
+}
+
+// waitForAPI asks this server through its own published port.
+func (s *Server) waitForAPI(ctx context.Context) (certErr, err error) {
+	ctx, cancel := context.WithTimeout(ctx, s.StartTimeout)
+	defer cancel()
+	for {
+		addr, err := s.ownAddress(ctx)
+		if err == nil {
+			err = s.Probe(ctx, addr, s.Info.Domain)
+			var cert certError
+			if err == nil || errors.As(err, &cert) {
+				return err, nil
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return nil, fmt.Errorf("NetBird was started, but its API does not answer: %w", err)
+		case <-time.After(time.Second):
+		}
+	}
+}

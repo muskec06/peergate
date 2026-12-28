@@ -52,6 +52,9 @@ func parseName(name, domain string) (time.Time, bool) {
 	return t, err == nil && fileName(domain, t) == name
 }
 
+// Created returns the time in the name of a backup of domain, if it is one.
+func Created(name, domain string) (time.Time, bool) { return parseName(name, domain) }
+
 // expired returns the times that r does not keep. The newest is always kept.
 func (r Retention) expired(times []time.Time) []time.Time {
 	times = slices.Clone(times)

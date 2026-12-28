@@ -44,6 +44,7 @@ func runBackup(args []string, stdout, stderr io.Writer) int {
 	fs.StringVar(&o.Out, "out", "", "`directory` for the backups")
 	fs.StringVar(&o.Recipient, "recipient", "", "public `key` (age1...) to encrypt to")
 	fs.StringVar(&o.Project, "project", backup.DefaultProject, "Compose project `name` of the deployment")
+	ifActive := fs.Bool("if-active", false, "do nothing if this server is not the active one; for a timer")
 	keepFlags(fs, &o.Keep)
 	if code, ok := parseFlags(fs, args, stdout, stderr); !ok {
 		return code
@@ -51,6 +52,15 @@ func runBackup(args []string, stdout, stderr io.Writer) int {
 	if o.Dir == "" || o.Out == "" || o.Recipient == "" {
 		fmt.Fprintln(stderr, "peergate backup: --dir, --out and --recipient are required")
 		return 2
+	}
+	if *ifActive {
+		if skip, err := inactive(o.Dir); err != nil {
+			fmt.Fprintf(stderr, "peergate backup: %v\n", err)
+			return 1
+		} else if skip {
+			fmt.Fprintln(stdout, "not the active server: no backup made")
+			return 0
+		}
 	}
 	// Stopped by hand or by systemd: clean up instead of dying in the middle.
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -96,6 +106,14 @@ func runBackupPull(args []string, stdout, stderr io.Writer) int {
 	if o.Dir == "" || o.Out == "" || o.From == "" || o.KeyFile == "" {
 		fmt.Fprintln(stderr, "peergate backup pull: --dir, --out, --from and --ssh-key are required")
 		return 2
+	}
+	// The active server makes the backups; after a failover the timer goes on.
+	if standby, err := inactive(o.Dir); err != nil {
+		fmt.Fprintf(stderr, "peergate backup pull: %v\n", err)
+		return 1
+	} else if !standby {
+		fmt.Fprintln(stdout, "this is the active server: nothing to copy")
+		return 0
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()

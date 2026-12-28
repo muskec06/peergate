@@ -1,0 +1,24 @@
+# Traefik routes. Rendered by "peergate init"; run it again instead of editing
+# this file. "peergate failover" and "peergate stop" render it again as well.
+#
+# This server is not the active one. It closes all connections for the domain:
+# if Traefik answered with errors instead, devices would keep the connection and
+# never look up the domain again. The certificate is still presented, so that it
+# can be checked before it is needed.
+tcp:
+  routers:
+    inactive:
+      rule: "HostSNI(`netbird.example.com`)"
+      entryPoints: [websecure]
+      service: inactive
+      tls: {}
+  services:
+    inactive:
+      loadBalancer:
+        servers:
+          - address: "127.0.0.1:1" # nobody listens there
+# Restart Traefik after replacing the files: docker compose restart traefik
+tls:
+  certificates:
+    - certFile: /certs/fullchain.pem
+      keyFile: /certs/privkey.pem

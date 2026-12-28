@@ -10,13 +10,12 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"filippo.io/age"
 
+	"github.com/muskec06/peergate/internal/compose"
 	"github.com/muskec06/peergate/internal/deploy"
 	"github.com/muskec06/peergate/internal/version"
 )
@@ -49,13 +48,9 @@ type Options struct {
 	Recipient string // public key (age1...) the backup is encrypted to
 	Keep      Retention
 
-	Docker Docker           // nil means the docker command
+	Docker compose.Docker   // nil means the docker command
 	Now    func() time.Time // nil means time.Now
 }
-
-// Docker runs a docker command with stdin, which may be nil, and writes its
-// output to stdout.
-type Docker func(ctx context.Context, stdin io.Reader, stdout io.Writer, args ...string) error
 
 // Manifest is the first entry of a backup.
 type Manifest struct {
@@ -81,7 +76,7 @@ const formatVersion = 1
 // in the deployment directory. The server keeps running.
 func Run(ctx context.Context, o Options) (State, error) {
 	if o.Docker == nil {
-		o.Docker = dockerCommand
+		o.Docker = compose.Command
 	}
 	if o.Now == nil {
 		o.Now = time.Now
@@ -139,14 +134,17 @@ func create(ctx context.Context, o Options, info deploy.Info, recipient age.Reci
 		Format: formatVersion, Created: now, Peergate: version.String(),
 		Role: info.Role, Domain: info.Domain, Images: map[string]string{},
 	}
-	server, err := o.container(ctx, "netbird-server", m.Images)
+	project := compose.Project{Name: o.Project, Dir: o.Dir, Docker: o.Docker}
+	// NetBird may be stopped, for a last backup before the other server takes over.
+	server, err := project.One(ctx, "netbird-server", true)
 	if err != nil {
 		return "", 0, err
 	}
-	postgres, err := o.container(ctx, "postgres", m.Images)
+	postgres, err := project.One(ctx, "postgres", false)
 	if err != nil {
 		return "", 0, err
 	}
+	m.Images["netbird-server"], m.Images["postgres"] = server.Image, postgres.Image
 
 	paths := map[string]string{} // part name to file
 	add := func(name string, fill func(io.Writer) error) error {
@@ -161,7 +159,7 @@ func create(ctx context.Context, o Options, info deploy.Info, recipient age.Reci
 	}
 	for _, db := range databases {
 		err := add(dumpName(db), func(w io.Writer) error {
-			return o.Docker(ctx, nil, w, "exec", postgres, "pg_dump", "--username=netbird", "--format=custom", db)
+			return o.Docker(ctx, nil, w, "exec", postgres.ID, "pg_dump", "--username=netbird", "--format=custom", db)
 		})
 		if err != nil {
 			return "", 0, err
@@ -171,7 +169,7 @@ func create(ctx context.Context, o Options, info deploy.Info, recipient age.Reci
 		}
 	}
 	err = add(volumeName, func(w io.Writer) error {
-		return o.Docker(ctx, nil, w, "cp", server+":/var/lib/netbird", "-")
+		return o.Docker(ctx, nil, w, "cp", server.ID+":/var/lib/netbird", "-")
 	})
 	if err != nil {
 		return "", 0, err
@@ -209,24 +207,6 @@ func removeLeftovers(dir, pattern string) {
 	}
 }
 
-// container returns the ID of a running service and notes its image.
-func (o Options) container(ctx context.Context, service string, images map[string]string) (string, error) {
-	var out strings.Builder
-	err := o.Docker(ctx, nil, &out, "ps", "--format", "{{.ID}} {{.Image}}",
-		"--filter", "label=com.docker.compose.project="+o.Project,
-		"--filter", "label=com.docker.compose.service="+service,
-		"--filter", "label=com.docker.compose.oneoff=False")
-	if err != nil {
-		return "", err
-	}
-	fields := strings.Fields(out.String())
-	if len(fields) != 2 {
-		return "", fmt.Errorf("expected one running container of service %s in project %s, found %d", service, o.Project, len(fields)/2)
-	}
-	images[service] = fields[1]
-	return fields[0], nil
-}
-
 func writePart(path, name string, fill func(io.Writer) error) (Part, error) {
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
@@ -254,19 +234,6 @@ func checkDump(path string) error {
 	magic := make([]byte, 5)
 	if _, err := io.ReadFull(f, magic); err != nil || string(magic) != "PGDMP" {
 		return errors.New("is not a PostgreSQL dump")
-	}
-	return nil
-}
-
-func dockerCommand(ctx context.Context, stdin io.Reader, stdout io.Writer, args ...string) error {
-	cmd := exec.CommandContext(ctx, "docker", args...)
-	var stderr strings.Builder
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, stdout, &stderr
-	if err := cmd.Run(); err != nil {
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		return fmt.Errorf("docker %s: %w: %s", args[0], err, strings.TrimSpace(stderr.String()))
 	}
 	return nil
 }

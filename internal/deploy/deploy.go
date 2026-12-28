@@ -137,8 +137,12 @@ func (o Options) validate() error {
 	return nil
 }
 
+// routesName is the only rendered file that depends on whether the server is the
+// active one.
+const routesName = "traefik/routes.yaml"
+
 // render returns the content of every file except the secrets file, by name.
-func render(o Options) (map[string][]byte, error) {
+func render(o Options, active bool) (map[string][]byte, error) {
 	versions, err := parseEnv(versionsEnv)
 	if err != nil {
 		return nil, fmt.Errorf("versions.env: %w", err)
@@ -152,6 +156,7 @@ func render(o Options) (map[string][]byte, error) {
 		"ACMEEmail":  o.ACMEEmail,
 		"EdgeSubnet": edgeSubnet,
 		"ProxyIP":    proxyIP,
+		"Active":     active,
 		"Relays":     o.Relays,
 		"OwnRelay":   Info{Role: o.Role, Relays: o.Relays}.OwnRelay(),
 		"Versions": map[string]string{
@@ -174,13 +179,17 @@ func render(o Options) (map[string][]byte, error) {
 		if err := t.Execute(&buf, data); err != nil {
 			return nil, err
 		}
-		files[t.Name()] = buf.Bytes()
+		name := t.Name()
+		if name == "traefik.yaml" {
+			name = routesName
+		}
+		files[name] = buf.Bytes()
 	}
 	return files, nil
 }
 
 // fileOrder is also the order of the results.
-var fileOrder = []string{"docker-compose.yml", "config.yaml", "traefik.yaml", "dashboard.env", "postgres-init.sql", infoName}
+var fileOrder = []string{"docker-compose.yml", "config.yaml", routesName, "dashboard.env", "postgres-init.sql", infoName}
 
 // Init renders the deployment into o.Dir. It checks everything before it writes
 // anything, and can be repeated: existing secrets are always kept.
@@ -188,7 +197,11 @@ func Init(o Options) ([]FileResult, error) {
 	if err := o.validate(); err != nil {
 		return nil, err
 	}
-	files, err := render(o)
+	a, decided, err := LoadActivation(o.Dir)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	files, err := render(o, a.Active || (!decided && o.Role == Primary))
 	if err != nil {
 		return nil, err
 	}
@@ -244,7 +257,7 @@ func Init(o Options) ([]FileResult, error) {
 	for _, name := range fileOrder {
 		if states[name] != Unchanged {
 			// Readable for all: containers read these under other user IDs.
-			if err := writeFile(filepath.Join(o.Dir, name), files[name], 0o644); err != nil {
+			if err := WriteFile(o.Dir, name, files[name]); err != nil {
 				return results, err
 			}
 		}

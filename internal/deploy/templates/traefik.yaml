@@ -1,7 +1,34 @@
 # Traefik routes. Rendered by "peergate init"; run it again instead of editing
-# this file.
+# this file. "peergate failover" and "peergate stop" render it again as well.
+{{- if not .Active}}
+#
+# This server is not the active one. It closes all connections for the domain:
+# if Traefik answered with errors instead, devices would keep the connection and
+# never look up the domain again. The certificate is still presented, so that it
+# can be checked before it is needed.
+tcp:
+  routers:
+    inactive:
+      rule: "HostSNI(`{{.Domain}}`)"
+      entryPoints: [websecure]
+      service: inactive
+{{- if .ACME}}
+      tls:
+        certResolver: letsencrypt
+{{- else}}
+      tls: {}
+{{- end}}
+  services:
+    inactive:
+      loadBalancer:
+        servers:
+          - address: "127.0.0.1:1" # nobody listens there
+{{- end}}
+{{- if or .Active .Relays}}
 http:
   routers:
+{{- end}}
+{{- if .Active}}
     netbird-grpc:
       rule: "Host(`{{.Domain}}`) && (PathPrefix(`/signalexchange.SignalExchange/`) || PathPrefix(`/management.ManagementService/`))"
       entryPoints: [websecure]
@@ -35,6 +62,7 @@ http:
 {{- else}}
       tls: {}
 {{- end}}
+{{- end}}
 {{- if .Relays}}
     relay:
       rule: "Host(`{{.OwnRelay}}`)"
@@ -47,7 +75,10 @@ http:
       tls: {}
 {{- end}}
 {{- end}}
+{{- if or .Active .Relays}}
   services:
+{{- end}}
+{{- if .Active}}
     netbird-grpc:
       loadBalancer:
         servers:
@@ -60,6 +91,7 @@ http:
       loadBalancer:
         servers:
           - url: "http://dashboard:80"
+{{- end}}
 {{- if .Relays}}
     relay:
       loadBalancer:

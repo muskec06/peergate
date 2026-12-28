@@ -70,6 +70,6 @@ func runRestore(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	fmt.Fprintf(stdout, "Restored into %s. NetBird is not running yet.\n", o.Dir)
-	fmt.Fprintln(stdout, "Make sure that no other server runs for this domain, then start it there with: docker compose up -d")
+	fmt.Fprintln(stdout, "Make sure that no other server runs for this domain, then: peergate start --dir "+o.Dir)
 	return 0
 }

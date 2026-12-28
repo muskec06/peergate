@@ -112,6 +112,20 @@ func checkSecrets(data []byte) error {
 	return nil
 }
 
+// SameSecrets tells whether two secrets files hold the same generated secrets.
+// Other entries, such as the DNS token, may differ.
+func SameSecrets(pathA, pathB string) (bool, error) {
+	a, err := os.ReadFile(pathA)
+	if err != nil {
+		return false, err
+	}
+	b, err := os.ReadFile(pathB)
+	if err != nil {
+		return false, err
+	}
+	return sameSecrets(a, b), nil
+}
+
 func sameSecrets(a, b []byte) bool {
 	x, _ := parseEnv(a)
 	y, _ := parseEnv(b)
