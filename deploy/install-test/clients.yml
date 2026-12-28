@@ -28,3 +28,19 @@ services:
     environment:
       <<: *env
       NB_FORCE_RELAY: "true"
+  # A server with systemd for the units in deploy/systemd. The script copies the
+  # deployment into it, because there everything has to belong to root.
+  machine:
+    profiles: [machine]
+    image: peergate-lab-debian
+    build:
+      context: ../enroll-test
+      dockerfile: debian.Dockerfile
+      network: ${LAB_BUILD_NETWORK:-default}
+    privileged: true
+    cgroup: private
+    tmpfs: [/run, /run/lock]
+    volumes:
+      - /var/run/docker.sock:/host/docker.sock
+      - ${DOCKER_CLI:-/usr/bin/docker}:/usr/bin/docker:ro
+      - ${DOCKER_PLUGINS:-/usr/libexec/docker}:/usr/libexec/docker:ro

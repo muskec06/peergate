@@ -21,6 +21,7 @@ type pipe struct {
 
 func (p pipe) Close() error {
 	p.WriteCloser.Close()
+	io.Copy(io.Discard, p.Reader) // like sshConn
 	return <-p.done
 }
 
@@ -132,8 +133,8 @@ func TestPullBrokenPrimary(t *testing.T) {
 		"no backups":       {[]string{"{}\n"}, nil, "has no backups"},
 		"foreign name":     {[]string{`{"files":[{"name":"../../x","size":1}]}` + "\n"}, nil, "not a backup of"},
 		"breaks off":       {[]string{listed, `{"size":30}` + "\n" + ageHeader}, nil, "connection lost"},
-		"no checksum":      {[]string{listed, `{"size":22}` + "\n" + ageHeader}, nil, "no answer"},
-		"wrong checksum":   {[]string{listed, `{"size":22}` + "\n" + ageHeader + `{"sha256":"00"}` + "\n"}, nil, "checksum"},
+		"no checksum":      {[]string{strings.Replace(listed, "30}", "22}", 1), `{"size":22}` + "\n" + ageHeader}, nil, "no answer"},
+		"wrong checksum":   {[]string{strings.Replace(listed, "30}", "22}", 1), `{"size":22}` + "\n" + ageHeader + `{"sha256":"00"}` + "\n"}, nil, "checksum"},
 		"negative size":    {[]string{listed, `{"size":-1}` + "\n"}, nil, "wrong size"},
 		"cannot be opened": {[]string{listed, `{"error":"no such backup"}` + "\n"}, nil, "no such backup"},
 	}
@@ -208,4 +209,39 @@ func TestLook(t *testing.T) {
 	if _, err := Look(filepath.Join(dir, "none"), domain); err == nil {
 		t.Error("missing directory: no error")
 	}
+}
+
+// A primary that was taken over cannot fill the disk of the standby.
+func TestPullLimits(t *testing.T) {
+	o, remote := pullSetup(t)
+	putBackup(t, remote, start.Add(-time.Hour), ageHeader+"data")
+	o.Free = func(string) (int64, error) { return spareBytes + 5, nil }
+	if _, copied, err := Pull(t.Context(), o); err == nil || !strings.Contains(err.Error(), "free here") || len(copied) > 0 {
+		t.Errorf("full disk: copied %v, %v", copied, err)
+	}
+
+	o, remote = pullSetup(t)
+	name := putBackup(t, remote, start.Add(-time.Hour), ageHeader+strings.Repeat("x", 1100))
+	serve := o.Connect
+	o.Connect = func(ctx context.Context, o PullOptions) (io.ReadWriteCloser, error) {
+		c, err := serve(ctx, o)
+		return &smallList{c}, err
+	}
+	if _, copied, err := Pull(t.Context(), o); err == nil || !strings.Contains(err.Error(), "offered") || len(copied) > 0 {
+		t.Errorf("more than offered: copied %v, %v", copied, err)
+	}
+	if exists(filepath.Join(o.Out, name)) {
+		t.Error("the file was kept")
+	}
+}
+
+// smallList claims a smaller size in the list than when the file is sent.
+type smallList struct{ io.ReadWriteCloser }
+
+func (s *smallList) Read(p []byte) (int, error) {
+	n, err := s.ReadWriteCloser.Read(p)
+	if line := string(p[:n]); strings.Contains(line, `"files"`) {
+		copy(p, strings.Replace(line, `"size":1`, `"size": `, 1))
+	}
+	return n, err
 }

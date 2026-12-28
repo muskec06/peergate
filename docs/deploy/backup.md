@@ -35,7 +35,8 @@ with it anyone can read all of them. The servers get only the public key
 ## Copies on the standby
 
 The standby fetches new backups over SSH. The primary has no access to the
-standby, so whoever takes it over cannot delete the copies there; and the key of
+standby, so whoever takes it over cannot delete the copies there (but can offer bad ones, see
+[../security.md](../security.md)); and the key of
 the standby can do nothing on the primary but read these encrypted files.
 
 1. On the standby: `ssh-keygen -t ed25519 -N "" -f /root/.ssh/peergate-backup`
@@ -98,39 +99,18 @@ that the backup works, then deletes the old containers and databases and moves t
 old files to `<dir>.replaced-<time>`. That directory holds secrets; delete it when
 it is no longer needed. A restore that fails in the middle removes what it made.
 
-The restore uses the image versions of the backup and says so if this peergate
-would deploy others.
+Only the databases, the secrets, the certificate and the choices in `peergate.json`
+come from the backup. Everything that says what runs is rendered by this peergate,
+with its image versions; it refuses a backup of a newer NetBird. Changes made by hand
+to the rendered files are lost.
 
-Restore only backups from your own servers: the encryption hides the content, but
-does not prove who made the file.
+Restore only backups from your own servers, and after a break-in only one from before
+it: the encryption hides the content, but does not prove who made the file. See
+[../security.md](../security.md).
 
 ## Every six hours with systemd
 
-`/etc/systemd/system/peergate-backup.service`:
-
-    [Unit]
-    Description=peergate backup
-    Requires=docker.service
-    After=docker.service
-
-    [Service]
-    Type=oneshot
-    ExecStart=/usr/local/bin/peergate backup --if-active --dir /opt/peergate --out /var/backups/peergate --recipient age1...
-
-`/etc/systemd/system/peergate-backup.timer`:
-
-    [Unit]
-    Description=peergate backup every six hours
-
-    [Timer]
-    OnCalendar=*-*-* 00/6:15:00 UTC
-    RandomizedDelaySec=5min
-    Persistent=true
-
-    [Install]
-    WantedBy=timers.target
-
-Then `systemctl daemon-reload` and `systemctl enable --now peergate-backup.timer`.
+See [systemd.md](systemd.md). The backup runs as root: whoever may use Docker is root.
 
 ## The file format
 

@@ -1,0 +1,9 @@
+[Unit]
+Description=Start NetBird if this is the active server
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=1min
+
+[Install]
+WantedBy=timers.target

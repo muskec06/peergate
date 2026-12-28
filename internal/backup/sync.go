@@ -180,12 +180,21 @@ type PullOptions struct {
 	KeyFile    string // SSH key; can do nothing on the primary but this
 	KnownHosts string // file with the host key; empty means the default of ssh
 
-	Connect Connect          // nil means ssh
-	Now     func() time.Time // nil means time.Now
+	Connect Connect                         // nil means ssh
+	Now     func() time.Time                // nil means time.Now
+	Free    func(dir string) (int64, error) // nil means the real free space
 }
 
 // Connect starts the other side. Closing the connection waits for its end.
 type Connect func(ctx context.Context, o PullOptions) (io.ReadWriteCloser, error)
+
+const (
+	// spareBytes stay free on the disk of the standby.
+	spareBytes = 2 << 30
+	// pullTimeout ends a transfer that hangs, which would block all later ones.
+	pullTimeout = 3 * time.Hour
+	maxStderr   = 64 << 10
+)
 
 // clockTolerance is how far a backup may seem to come from the future.
 const clockTolerance = 5 * time.Minute
@@ -200,6 +209,11 @@ func Pull(ctx context.Context, o PullOptions) (State, []string, error) {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
+	if o.Free == nil {
+		o.Free = freeBytes
+	}
+	ctx, cancel := context.WithTimeout(ctx, pullTimeout)
+	defer cancel()
 	info, err := deploy.Load(o.Dir)
 	if err != nil {
 		return State{}, nil, err
@@ -280,8 +294,14 @@ func pull(ctx context.Context, o PullOptions, domain string) (copied []string, e
 		case !at.After(newest):
 			continue
 		}
+		// A full disk would also stop the database that a failover needs.
+		if free, err := o.Free(o.Out); err != nil {
+			return copied, errors.Join(append(problems, err)...)
+		} else if f.Size < 0 || f.Size > free-spareBytes {
+			return copied, errors.Join(append(problems, fmt.Errorf("%s has %d bytes, and only %d are free here", f.Name, f.Size, free))...)
+		}
 		// Oldest first, so that an interrupted run continues where it ended.
-		if err := fetch(conn, in, filepath.Join(o.Out, f.Name)); err != nil {
+		if err := fetch(conn, in, filepath.Join(o.Out, f.Name), f.Size); err != nil {
 			var bad badFile
 			if !errors.As(err, &bad) {
 				return copied, errors.Join(append(problems, fmt.Errorf("%s: %w", f.Name, err))...)
@@ -299,10 +319,13 @@ type badFile struct{ error }
 
 const ageHeader = "age-encryption.org/v1\n"
 
-func fetch(conn io.Writer, in *bufio.Reader, path string) error {
+func fetch(conn io.Writer, in *bufio.Reader, path string, size int64) error {
 	r, err := ask(conn, in, "get "+filepath.Base(path))
 	if err != nil {
 		return err
+	}
+	if r.Size != size {
+		return fmt.Errorf("the primary offered %d bytes and sends %d", size, r.Size)
 	}
 	_, err = writeAtomic(path, func(w io.Writer) error {
 		sum := sha256.New()
@@ -364,7 +387,15 @@ type sshConn struct {
 	io.Reader
 	io.WriteCloser
 	cmd    *exec.Cmd
-	stderr *strings.Builder
+	stderr *shortText
+}
+
+// shortText keeps the beginning of what is written to it.
+type shortText struct{ strings.Builder }
+
+func (s *shortText) Write(p []byte) (int, error) {
+	s.Builder.Write(p[:min(len(p), max(0, maxStderr-s.Len()))])
+	return len(p), nil
 }
 
 func (c sshConn) Close() error {
@@ -388,7 +419,7 @@ func connectSSH(ctx context.Context, o PullOptions) (io.ReadWriteCloser, error) 
 	}
 	// The command is a label only: the key is bound to the real one.
 	cmd := exec.CommandContext(ctx, "ssh", append(args, "--", o.From, "peergate-backup")...)
-	c := sshConn{cmd: cmd, stderr: &strings.Builder{}}
+	c := sshConn{cmd: cmd, stderr: &shortText{}}
 	cmd.Stderr = c.stderr
 	var err error
 	if c.WriteCloser, err = cmd.StdinPipe(); err != nil {

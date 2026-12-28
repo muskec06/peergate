@@ -19,10 +19,12 @@ const SecretsName = ".env"
 
 // secretKeys lists the generated secrets. Losing NB_STORE_ENCRYPTION_KEY makes
 // encrypted database fields unreadable, so none of them is ever regenerated.
-var secretKeys = []struct {
+type secretKey struct {
 	name   string
 	base64 bool // 32 bytes as base64, otherwise hex
-}{
+}
+
+var secretKeys = []secretKey{
 	{"NB_AUTH_SECRET", false},
 	{"NB_STORE_ENCRYPTION_KEY", true},
 	{"NB_IDP_SESSION_COOKIE_ENCRYPTION_KEY", true},

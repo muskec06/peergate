@@ -37,7 +37,7 @@ die() {
 
 cleanup() {
   # Compose needs the rendered files; without them nothing was started.
-  [ ! -f "$work/ca.pem" ] || clients down -v >>"$log" 2>&1 || true
+  [ ! -f "$work/ca.pem" ] || clients --profile machine down -v >>"$log" 2>&1 || true
   [ ! -f "$work/primary/docker-compose.yml" ] || server down -v >>"$log" 2>&1 || true
   [ ! -f "$work/standby/docker-compose.yml" ] || standby down -v >>"$log" 2>&1 || true
   rm -rf "$work"
@@ -135,23 +135,48 @@ backup=$(ls "$work"/backups/*.tar.age)
 INSTALL_BACKUP=$backup INSTALL_BACKUP_KEY=$work/backup.key \
   "$work/api.test" -test.v -test.run TestInstalledBackup >>"$log" 2>&1 || die "the backup is not usable"
 
-step "back up from the console"
+step "run the services of deploy/systemd"
+LAB_BUILD_NETWORK=${HTTPS_PROXY:+host} clients --profile machine up -d --build machine >>"$log" 2>&1 || die "the machine did not start"
+machine() { clients exec -T machine "$@"; }
+{
+  machine install -d -m 700 /etc/peergate /var/lib/peergate /var/backups/peergate /opt/peergate
+  tar -C "$work/primary" --owner=0 --group=0 -c . | machine tar -C /opt/peergate -x
+  tar -C "$work" -c peergate | machine tar -C /usr/local/bin --no-same-owner -x
+  tar -C deploy/systemd --owner=0 --group=0 -c . | machine tar -C /etc/systemd/system -x
+  machine sh -c 'umask 077; cat >/etc/peergate/options' <<EOF
+PEERGATE_SERVE=--dir /opt/peergate --project peergate-install-test --backup-recipient $recipient
+PEERGATE_START=--project peergate-install-test
+PEERGATE_BACKUP=--project peergate-install-test --recipient $recipient
+PEERGATE_PULL=--from nobody@localhost --ssh-key /etc/peergate/none
+EOF
+  # Here the socket is of another machine, so there is no docker.service.
+  machine sh -c 'printf "[Service]\nType=oneshot\nRemainAfterExit=yes\nExecStart=/bin/ln -sf /host/docker.sock /run/docker.sock\n" >/etc/systemd/system/docker.service; systemctl daemon-reload'
+} >>"$log" 2>&1 || die "set up the machine"
+machine sh -c 'systemd-analyze verify /etc/systemd/system/peergate-* 2>&1' >"$work/units.txt" || true
+! grep -i 'peergate' "$work/units.txt" >>"$log" || die "systemd does not like a unit"
 password=$(openssl rand -hex 16)
-"$work/peergate" user --db "$work/console.db" add ayse operator <<<"$password" >>"$log" 2>&1 || die "user add"
-"$work/peergate" serve --db "$work/console.db" --listen 127.0.0.1:18490 --dir "$work/primary" --project peergate-install-test \
-  --backups "$work/backups" --backup-recipient "$recipient" --relay-metrics "http://${bind_ip:-127.0.0.1}:19090/metrics" >>"$log" 2>&1 &
-serve=$!
-console() { curl -sSf --noproxy '*' -H "Cookie: ${session:-}" "$@" 2>>"$log"; }
-wait_for 10 netbird-server "the console" console http://127.0.0.1:18490/healthz
+machine peergate user add ayse operator <<<"$password" >>"$log" 2>&1 || die "user add"
+machine systemctl start peergate-serve >>"$log" 2>&1 || die "peergate-serve"
+console() { machine curl -sSf -H "Cookie: ${session:-}" "$@" 2>>"$log"; }
+wait_for 10 netbird-server "the console" console http://127.0.0.1:8480/healthz
 session=$(console -D - -o /dev/null -H 'Content-Type: application/json' -d "{\"name\":\"ayse\",\"password\":\"$password\"}" \
-  http://127.0.0.1:18490/api/v1/login | sed -n 's/^Set-Cookie: \(__Host-peergate=[^;]*\).*/\1/p')
-console -X POST http://127.0.0.1:18490/api/v1/backup >>"$log" || die "the console did not start a backup"
-backed_up() { console http://127.0.0.1:18490/api/v1/failover | jq -e '.run.finished != null and .run.failed == false and .report.backup.count == 2'; }
-wait_for 60 netbird-server "the backup from the console" backed_up
-kill "$serve"
-wait "$serve" || die "peergate serve did not end cleanly"
-INSTALL_BACKUP=$(ls "$work"/backups/*.tar.age | tail -n 1) INSTALL_BACKUP_KEY=$work/backup.key \
-  "$work/api.test" -test.v -test.run TestInstalledBackup >>"$log" 2>&1 || die "the backup from the console is not usable"
+  http://127.0.0.1:8480/api/v1/login | sed -n 's/^Set-Cookie: \(__Host-peergate=[^;]*\).*/\1/p')
+backups() { console http://127.0.0.1:8480/api/v1/failover | tee -a "$log" | jq -e ".run.finished != null and .run.failed == $1 and .report.backup.count == $2"; }
+console -X POST http://127.0.0.1:8480/api/v1/backup >>"$log" || die "the console did not start a backup"
+wait_for 20 netbird-server "the console to fail without Docker" backups true 0
+machine sh -c 'mkdir /etc/systemd/system/peergate-serve.service.d; cat >/etc/systemd/system/peergate-serve.service.d/docker.conf; systemctl daemon-reload; systemctl restart docker peergate-serve' \
+  < <(sed -n '/systemctl edit peergate-serve/,/^and add/s/^    //p' docs/deploy/systemd.md) >>"$log" 2>&1 || die "peergate-serve with Docker"
+wait_for 10 netbird-server "the console again" console http://127.0.0.1:8480/healthz
+console -X POST http://127.0.0.1:8480/api/v1/backup >>"$log" || die "the console did not start a backup"
+wait_for 60 netbird-server "the backup from the console" backups false 1
+for unit in backup start pull; do machine systemctl start "peergate-$unit" >>"$log" 2>&1 || { machine journalctl --no-pager -n 20 -u "peergate-$unit" >>"$log" 2>&1; die "peergate-$unit"; }; done
+machine systemctl start peergate-{backup,start,pull}.timer >>"$log" 2>&1 || die "the timers"
+machine sh -c 'journalctl --no-pager -o cat 2>/dev/null | grep peergate; ls /var/backups/peergate' >>"$log" 2>&1 || true
+[ "$(machine sh -c 'ls /var/backups/peergate/*.age' | wc -l)" = 2 ] || die "peergate-backup made no backup"
+machine sh -c 'cat "$(ls /var/backups/peergate/*.age | tail -n 1)"' >"$work/unit.tar.age"
+INSTALL_BACKUP=$work/unit.tar.age INSTALL_BACKUP_KEY=$work/backup.key \
+  "$work/api.test" -test.v -test.run TestInstalledBackup >>"$log" 2>&1 || die "the backup of the service is not usable"
+clients stop machine >>"$log" 2>&1
 
 step "remove the containers, keep the volumes, start again"
 before=$(peer_ids)

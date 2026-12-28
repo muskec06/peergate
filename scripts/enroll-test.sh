@@ -92,6 +92,13 @@ wait $b || die "gateway of Ankara on Alpine"
 
 groups_of() { api GET "$nb/peers" | jq -c --arg h "$1" '[.[] | select(.hostname == $h and .connected) | .groups[].name | select(startswith("pg/"))]'; }
 in_only() { [ "$(groups_of "$1")" = "[\"$2\"]" ]; }
+only() { # only MACHINE GROUP: for one enrolled by an earlier run, because plan-test.sh changes the groups
+  local id group
+  id=$(api GET "$nb/peers" | jq -r --arg n "$1" '[.[] | select(.hostname == $n and .connected)][0].id')
+  group=$(api GET "$nb/groups" | jq -c --arg n "$2" '[.[] | select(.name == $n)][0]')
+  api PUT "$nb/groups/$(jq -r .id <<<"$group")" "$(jq -c --arg p "$id" '{name, peers: [$p]}' <<<"$group")" >>"$log"
+}
+$fresh || only gateway-konya pg/gateway/konya
 wait_for 20 gateway-konya "gateway-konya to be in the group of its site only" in_only gateway-konya pg/gateway/konya
 wait_for 20 gateway-ankara "gateway-ankara to be in the group of its site only" in_only gateway-ankara pg/gateway/ankara-site-2
 
@@ -109,10 +116,7 @@ fi
 for person in "engineer engineers" "admin admins"; do
   read -r notebook role <<<"$person"
   if joined "notebook-$notebook"; then
-    # From an earlier run; plan-test.sh may have changed who is in the group since.
-    id=$(api GET "$nb/peers" | jq -r --arg n "notebook-$notebook" '[.[] | select(.name == $n)][0].id')
-    group=$(api GET "$nb/groups" | jq -c --arg n "pg/role/$role" '[.[] | select(.name == $n)][0]')
-    api PUT "$nb/groups/$(jq -r .id <<<"$group")" "$(jq -c --arg p "$id" '{name, peers: [$p]}' <<<"$group")" >>"$log"
+    only "notebook-$notebook" "pg/role/$role"
     continue
   fi
   key role "$role"
@@ -144,7 +148,9 @@ allowed 20
 
 step "replace the gateway of Konya"
 dc stop gateway-konya >>"$log" 2>&1
-if ! joined gateway-konya-new; then
+if joined gateway-konya-new; then
+  only gateway-konya-new pg/gateway/konya
+else
   ! script konya gateway-konya-new install "$konya" >>"$log" 2>&1 || die "a used key works again"
   key gateway konya
   script konya gateway-konya-new install "$k" >>"$log" 2>&1 || die "the new gateway of Konya"

@@ -1,6 +1,7 @@
 {
   "role": "{{.Role}}",
   "domain": "{{.Domain}}",
-  "tls": "{{.TLS}}"{{if .Relays}},
+  "tls": "{{.TLS}}"{{if .ACMEEmail}},
+  "acme_email": "{{.ACMEEmail}}"{{end}}{{if .Relays}},
   "relays": ["{{index .Relays 0}}", "{{index .Relays 1}}"]{{end}}
 }

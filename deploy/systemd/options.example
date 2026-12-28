@@ -1,0 +1,10 @@
+# /etc/peergate/options, mode 600. Several options stand on one line, without quotes.
+
+# The console, see docs/console.md.
+PEERGATE_SERVE=--dir /opt/peergate --netbird-url https://netbird.example.com --netbird-token /etc/peergate/netbird-token
+
+# The public key of the backups, see docs/deploy/backup.md.
+PEERGATE_BACKUP=--recipient age1...
+
+# On both servers: where the backups of the other one are.
+PEERGATE_PULL=--from root@relay-1.example.com --ssh-key /etc/peergate/pull-key --known-hosts /etc/peergate/known_hosts

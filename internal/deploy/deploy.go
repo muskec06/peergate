@@ -49,6 +49,9 @@ const (
 //go:embed templates
 var templateFS embed.FS
 
+//go:embed images.txt
+var imagesText string
+
 //go:embed versions.env
 var versionsEnv []byte
 
@@ -167,7 +170,7 @@ func render(o Options, active bool) (map[string][]byte, error) {
 			"Traefik":   versions["TRAEFIK_VERSION"],
 		},
 	}
-	tmpl, err := template.New("").Option("missingkey=error").ParseFS(templateFS, "templates/*")
+	tmpl, err := template.New("").Option("missingkey=error").Funcs(template.FuncMap{"image": pinned}).ParseFS(templateFS, "templates/*")
 	if err != nil {
 		return nil, err
 	}

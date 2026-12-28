@@ -66,7 +66,7 @@ func runRestore(args []string, stdout, stderr io.Writer) int {
 	current := deploy.Images()
 	for _, service := range slices.Sorted(maps.Keys(m.Images)) {
 		if m.Images[service] != current[service] {
-			fmt.Fprintf(stdout, "Note: restored with %s; this version of peergate deploys %s.\n", m.Images[service], current[service])
+			fmt.Fprintf(stdout, "Note: the backup was made with %s; %s will run now.\n", m.Images[service], current[service])
 		}
 	}
 	fmt.Fprintf(stdout, "Restored into %s. NetBird is not running yet.\n", o.Dir)

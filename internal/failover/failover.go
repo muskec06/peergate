@@ -47,15 +47,33 @@ func Open(dir, project string) (*Server, error) {
 // ErrOtherActive means that NetBird answers on the other server.
 var ErrOtherActive = errors.New("the other server is active")
 
+// errOtherUnproven means that something answers like NetBird, but does not prove
+// that it is the other server. That is enough to stay off, because two active
+// servers ruin the network, but not enough to hand over the service for good.
+var errOtherUnproven = errors.New("the other server seems to be active")
+
 // checkOther fails if the other server runs NetBird. It asks at the address of
 // the other relay, which does not change at a failover, and at the domain,
 // unless NetBird runs here and the domain may lead to this server.
 func (s *Server) checkOther(ctx context.Context, runningHere bool) error {
-	if other := s.Info.OtherRelay(); other != "" && s.Probe(ctx, other+":443", s.Info.Domain) == nil {
-		return fmt.Errorf("%w: NetBird for %s answers at %s", ErrOtherActive, s.Info.Domain, other)
+	ask := func(name string) error {
+		err := s.Probe(ctx, name+":443", s.Info.Domain)
+		var cert certError
+		switch {
+		case err == nil:
+			return fmt.Errorf("%w: NetBird for %s answers at %s", ErrOtherActive, s.Info.Domain, name)
+		case errors.As(err, &cert):
+			return fmt.Errorf("%w: NetBird for %s answers at %s with a certificate that is not valid: %w", errOtherUnproven, s.Info.Domain, name, cert.error)
+		}
+		return nil
 	}
-	if !runningHere && s.Probe(ctx, s.Info.Domain+":443", s.Info.Domain) == nil {
-		return fmt.Errorf("%w: NetBird answers at %s, but does not run here", ErrOtherActive, s.Info.Domain)
+	if other := s.Info.OtherRelay(); other != "" {
+		if err := ask(other); err != nil {
+			return err
+		}
+	}
+	if !runningHere {
+		return ask(s.Info.Domain)
 	}
 	return nil
 }
@@ -101,6 +119,9 @@ func (s *Server) Start(ctx context.Context, o StartOptions) (started bool, err e
 	if err := s.checkOther(ctx, running); err != nil {
 		if running {
 			return false, fmt.Errorf("TWO ACTIVE SERVERS: %w; decide which one stays and run \"peergate stop\" on the other", err)
+		}
+		if errors.Is(err, errOtherUnproven) {
+			return false, fmt.Errorf("NetBird was not started: %w; renew that certificate, or stop NetBird there", err)
 		}
 		// The other one took over while this server was off. Stepping back is
 		// safe without a human; only becoming active is not.

@@ -112,7 +112,7 @@ func (o *RestoreOptions) defaults() {
 	}
 }
 
-var postgresImage = regexp.MustCompile(`^postgres:[A-Za-z0-9._-]+$`)
+var postgresImage = regexp.MustCompile(`^postgres:[A-Za-z0-9._-]+(@sha256:[0-9a-f]{64})?$`)
 
 // Verify proves that a backup can be restored: it loads the databases into a
 // temporary PostgreSQL container without network and removes it again. Nothing
@@ -244,6 +244,10 @@ func Restore(ctx context.Context, o RestoreOptions) (c Content, err error) {
 		return c, err
 	}
 	defer u.remove()
+	// The other way round NetBird updates the data itself.
+	if theirs, ours := imageVersion(u.manifest.Images["netbird-server"]), deploy.NetBirdVersion(); older(ours, theirs) {
+		return c, fmt.Errorf("the backup is from NetBird %s, but this peergate deploys %s; use the peergate version that made it, or a newer one", theirs, ours)
+	}
 
 	if existing != "" {
 		domain := u.manifest.Domain // if only volumes are left
@@ -387,12 +391,10 @@ func (o RestoreOptions) project() compose.Project {
 	return compose.Project{Name: o.Project, Dir: o.Dir, Docker: o.Docker}
 }
 
-// writeDeployment writes the files of the deployment into dir, which is empty
-// or does not exist.
+// writeDeployment makes the deployment of the backup in dir, which is empty or
+// does not exist.
 func writeDeployment(dir string, u unpacked) error {
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
+	files := map[string][]byte{}
 	for part, src := range u.files {
 		name, ok := strings.CutPrefix(part, deployPrefix)
 		if !ok {
@@ -402,18 +404,9 @@ func writeDeployment(dir string, u unpacked) error {
 		if err != nil {
 			return err
 		}
-		if err := deploy.WriteFile(dir, name, data); err != nil {
-			return err
-		}
+		files[name] = data
 	}
-	info, err := deploy.Load(dir)
-	if err != nil {
-		return err
-	}
-	if info.TLS == deploy.TLSFiles {
-		return os.MkdirAll(filepath.Join(dir, deploy.CertDir), 0o700)
-	}
-	return nil
+	return deploy.Rebuild(dir, files)
 }
 
 // Suffixes of the databases while ReplaceData runs and of the ones it replaced.
@@ -503,14 +496,23 @@ func (o RestoreOptions) checkVersion(ctx context.Context, m Manifest) error {
 	if err != nil {
 		return err
 	}
-	_, theirs, _ := strings.Cut(m.Images[service], ":")
+	theirs := imageVersion(m.Images[service])
 	for image := range strings.Lines(out) {
-		name, ours, _ := strings.Cut(strings.TrimSpace(image), ":")
+		image = strings.TrimSpace(image)
+		name, _, _ := strings.Cut(image, ":")
+		ours := imageVersion(image)
 		if strings.HasSuffix(name, service) && older(ours, theirs) {
 			return fmt.Errorf("the backup is from NetBird %s, this server has %s; run \"peergate init --force\" here with the peergate version of the other server first", theirs, ours)
 		}
 	}
 	return nil
+}
+
+// imageVersion returns the tag of an image without its digest.
+func imageVersion(image string) string {
+	image, _, _ = strings.Cut(image, "@")
+	_, version, _ := strings.Cut(image, ":")
+	return version
 }
 
 // older compares versions such as 0.86.0. What is not a version is not older.

@@ -26,6 +26,7 @@ var now = time.Date(2027, 1, 15, 3, 0, 0, 0, time.UTC)
 type world struct {
 	running []string // services
 	answers []string // addresses where NetBird answers
+	badCert []string // the same, with a certificate that is not valid
 	calls   []string // commands that change something
 }
 
@@ -46,6 +47,9 @@ func (w *world) docker(_ context.Context, _ io.Reader, out io.Writer, args ...st
 func (w *world) probe(_ context.Context, addr, _ string) error {
 	if slices.Contains(w.answers, addr) {
 		return nil
+	}
+	if slices.Contains(w.badCert, addr) {
+		return certError{errors.New("expired")}
 	}
 	return errors.New("connection refused")
 }
@@ -69,6 +73,23 @@ func server(t *testing.T, role deploy.Role, w *world) *Server {
 	}
 	s.Docker, s.Probe, s.Now = compose.Docker(w.docker), w.probe, func() time.Time { return now }
 	return s
+}
+
+// A certificate that is not valid proves nothing: this server stays off, but it
+// does not give the service away, and starts once nobody answers any more.
+func TestStartBesideABadCertificate(t *testing.T) {
+	w := world{badCert: []string{"r2.example.com:443"}}
+	s := server(t, deploy.Primary, &w)
+	if started, err := s.Start(t.Context(), StartOptions{IfDown: true}); started || err == nil || len(w.calls) > 0 {
+		t.Errorf("started %v, calls %v, %v", started, w.calls, err)
+	}
+	if err := s.CheckReady(t.Context(), false); err == nil {
+		t.Error("a failover was allowed")
+	}
+	w.badCert = nil
+	if started, err := s.Start(t.Context(), StartOptions{IfDown: true}); !started || err != nil {
+		t.Errorf("afterwards: started %v, %v", started, err)
+	}
 }
 
 func TestStart(t *testing.T) {

@@ -61,27 +61,7 @@ switched over after a failover.
 
 The first one brings NetBird back after a reboot or a crash. If the other server
 took over meanwhile, it makes this server passive instead, and it fails loudly if
-NetBird runs on both. Unit files, as `/etc/systemd/system/peergate-start.service`
-and `.timer`; the others look the same (backup.md):
-
-    [Unit]
-    Description=Start NetBird if this is the active server
-    Requires=docker.service
-    After=docker.service network-online.target
-
-    [Service]
-    Type=oneshot
-    ExecStart=/usr/local/bin/peergate start --if-down --dir /opt/peergate
-
-    [Unit]
-    Description=Start NetBird if this is the active server
-
-    [Timer]
-    OnBootSec=30s
-    OnUnitActiveSec=1min
-
-    [Install]
-    WantedBy=timers.target
+NetBird runs on both. The files for systemd are ready, see [systemd.md](systemd.md).
 
 `scripts/install-test.sh` does all of this on the local machine with a test CA,
 two clients and a restart, and removes everything afterwards.

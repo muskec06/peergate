@@ -1,0 +1,43 @@
+[Unit]
+Description=Console of peergate
+Documentation=https://github.com/muskec06/peergate
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Restart=on-failure
+RestartSec=5s
+EnvironmentFile=/etc/peergate/options
+ExecStart=/usr/local/bin/peergate serve $PEERGATE_SERVE
+StateDirectory=peergate
+StateDirectoryMode=0700
+# Without Docker the rest really is a limit. To offer backups in the console, see
+# docs/deploy/systemd.md.
+InaccessiblePaths=-/run/docker.sock -/run/containerd
+# Nothing beyond what the command needs. It is root, but without the rights that
+# make root special; it still owns the files of peergate.
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

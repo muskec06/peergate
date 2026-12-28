@@ -37,6 +37,9 @@ loses every change since the newest backup.
    expired.
 6. Tell the people who enrolled a device or changed a policy after the backup.
 
+If something answers like NetBird but with an invalid certificate, neither server
+starts: renew that certificate or stop NetBird there.
+
 If the command says that the other server is active although it is off, something
 else answers. Only if you are certain, add `--other-server-is-off`.
 

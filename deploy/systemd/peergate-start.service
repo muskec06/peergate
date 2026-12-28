@@ -1,0 +1,40 @@
+[Unit]
+Description=Start NetBird if this is the active server
+Documentation=https://github.com/muskec06/peergate
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/peergate/options
+ExecStart=/usr/local/bin/peergate start --if-down --dir /opt/peergate $PEERGATE_START
+StateDirectory=peergate
+StateDirectoryMode=0700
+ReadWritePaths=/opt/peergate
+# Access to Docker is as good as root on the whole server, whatever follows.
+Environment=DOCKER_CONFIG=/var/lib/peergate/docker
+# Nothing beyond what the command needs. It is root, but without the rights that
+# make root special; it still owns the files of peergate.
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+UMask=0077

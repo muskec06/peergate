@@ -15,7 +15,7 @@ On the active server, as root:
        peergate user add ayse operator
 
    A `viewer` sees sites and devices, an `operator` also the audit log.
-4. Start it, for example as a systemd service:
+4. Start it, as a service with [systemd.md](deploy/systemd.md) or by hand:
 
        peergate serve --netbird-url https://<domain> --netbird-token /etc/peergate/netbird-token --dir /opt/peergate
 

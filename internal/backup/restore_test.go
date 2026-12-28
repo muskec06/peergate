@@ -300,6 +300,31 @@ func TestForgedBackup(t *testing.T) {
 	}
 }
 
+// What a restored server runs comes from peergate, never from the backup.
+func TestRestoreRendersAnew(t *testing.T) {
+	o, _, b := restoreSetup(t)
+	compose := filepath.Join(b.Dir, "docker-compose.yml")
+	good, err := os.ReadFile(compose)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(compose, []byte("services: {evil: {privileged: true}}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	b.Out = t.TempDir()
+	st, err := Run(t.Context(), b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o.File = filepath.Join(b.Out, st.File)
+	if _, err := Restore(t.Context(), o); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(filepath.Join(o.Dir, "docker-compose.yml")); err != nil || string(got) != string(good) {
+		t.Errorf("the Compose file of the backup was used: %v", err)
+	}
+}
+
 func TestReplaceData(t *testing.T) {
 	o, h, b := restoreSetup(t)
 	o.Dir = b.Dir

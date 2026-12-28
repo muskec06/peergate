@@ -187,13 +187,16 @@ install_netbird() {
     fi
     tmp=$(mktemp -d)
     trap leave EXIT
-    file=${NETBIRD_TARBALL:-$tmp/netbird.tar.gz}
-    if [ -z "${NETBIRD_TARBALL:-}" ]; then
+    file=$tmp/netbird.tar.gz
+    if [ -n "${NETBIRD_TARBALL:-}" ]; then
+      # A copy, so that nobody can change the file after it was checked.
+      cp "$NETBIRD_TARBALL" "$file" || die "cannot read $NETBIRD_TARBALL"
+    else
       say "downloading NetBird $NETBIRD"
       fetch "https://github.com/netbirdio/netbird/releases/download/v$NETBIRD/netbird_${NETBIRD}_linux_$(arch).tar.gz" "$file" ||
         die "the download failed; bring the file yourself and set NETBIRD_TARBALL=<file>"
     fi
-    echo "$sum  $file" | sha256sum -c - >/dev/null 2>&1 || die "$file is not the official release: wrong checksum"
+    echo "$sum  $file" | sha256sum -c - >/dev/null 2>&1 || die "${NETBIRD_TARBALL:-the download} is not the official release: wrong checksum"
     tar -xzf "$file" -C "$tmp" netbird
     mkdir -p "$STATE" /usr/local/bin
     touch "$STATE/netbird"

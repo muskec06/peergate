@@ -10,7 +10,7 @@ x-logging: &logging
 
 services:
   traefik:
-    image: traefik:v3.7.23
+    image: traefik:v3.7.23@sha256:b6dce0b5902ca369f049d44a97f4932856472682764e2572f760694a9e61c968
     restart: unless-stopped
     networks:
       edge:
@@ -32,7 +32,8 @@ services:
       # Clients keep gRPC streams and relay connections open for days.
       - "--entrypoints.websecure.transport.respondingTimeouts.readTimeout=0"
       - "--entrypoints.websecure.transport.respondingTimeouts.writeTimeout=0"
-      - "--entrypoints.websecure.transport.respondingTimeouts.idleTimeout=0"
+      # Connections with nothing open on them.
+      - "--entrypoints.websecure.transport.respondingTimeouts.idleTimeout=300s"
     volumes:
       # The directory, not the file: Traefik has to see when peergate replaces it.
       - ./traefik:/etc/traefik/dynamic:ro
@@ -40,7 +41,7 @@ services:
     logging: *logging
 
   postgres:
-    image: postgres:17.12-alpine
+    image: postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
     restart: unless-stopped
     networks: [db]
     environment:
@@ -59,7 +60,7 @@ services:
     logging: *logging
 
   netbird-server:
-    image: netbirdio/netbird-server:0.86.0
+    image: netbirdio/netbird-server:0.86.0@sha256:b79f759fa7043cd7e8397468299e68413a04b6f784096a290d35cc08e63bdb14
     # Docker must not start NetBird when a server comes back after the other one
     # took over, and would do so with "on-failure" as well. After a reboot or a
     # crash the timer with "peergate start --if-down" does it, which looks at the
@@ -91,7 +92,7 @@ services:
     logging: *logging
 
   dashboard:
-    image: netbirdio/dashboard:v2.104.0
+    image: netbirdio/dashboard:v2.104.0@sha256:45b05550f40e9c77843fd5c9d17f33a64274f0e89072296a078b9ebb6655b26c
     restart: unless-stopped
     profiles: [active]
     networks: [edge]

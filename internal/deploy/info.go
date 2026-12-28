@@ -7,6 +7,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 )
 
 const infoName = "peergate.json"
@@ -18,6 +20,8 @@ type Info struct {
 	TLS    TLSMode `json:"tls"`
 	// Relays are the names of the relays on primary and standby, or empty.
 	Relays []string `json:"relays,omitempty"`
+	// ACMEEmail is only in the files of TLS mode acme.
+	ACMEEmail string `json:"acme_email,omitempty"`
 }
 
 // OwnRelay is the DNS name of the relay on this server, or "".
@@ -109,16 +113,70 @@ func WriteFile(dir, name string, data []byte) error {
 	return writeFile(path, data, mode)
 }
 
+// Rebuild makes a deployment in dir, which must be empty, from the files of an
+// earlier one. Only the secrets, the certificate and the choices in peergate.json
+// are taken over. Everything that says what runs is rendered anew, because a
+// backup does not prove who made it.
+func Rebuild(dir string, files map[string][]byte) error {
+	var info Info
+	if err := json.Unmarshal(files[infoName], &info); err != nil {
+		return fmt.Errorf("%s: %w", infoName, err)
+	}
+	env, err := parseEnv(files[SecretsName])
+	if err != nil {
+		return fmt.Errorf("%s: %w", SecretsName, err)
+	}
+	for name := range env {
+		if name != DNSTokenKey && !slices.ContainsFunc(secretKeys, func(k secretKey) bool { return k.name == name }) {
+			return fmt.Errorf("%s has the unknown entry %q", SecretsName, name)
+		}
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	if err := WriteFile(dir, SecretsName, files[SecretsName]); err != nil {
+		return err
+	}
+	if _, err := Init(Options{Role: info.Role, Domain: info.Domain, Dir: dir, TLS: info.TLS, ACMEEmail: info.ACMEEmail, Relays: info.Relays}); err != nil {
+		return err
+	}
+	for _, name := range []string{CertDir + "/" + CertFile, CertDir + "/" + KeyFile} {
+		if data, ok := files[name]; ok {
+			if err := WriteFile(dir, name, data); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// pinned returns an image with its digest, so that nobody can replace what a tag
+// stands for.
+func pinned(name, version string) (string, error) {
+	for line := range strings.Lines(imagesText) {
+		if line = strings.TrimSpace(line); strings.HasPrefix(line, name+":"+version+"@sha256:") {
+			return line, nil
+		}
+	}
+	return "", fmt.Errorf("images.txt has no digest of %s:%s", name, version)
+}
+
 // Images returns the images this version of peergate deploys, by service.
 func Images() map[string]string {
 	v, err := parseEnv(versionsEnv)
 	if err != nil {
 		panic(err) // embedded and covered by tests
 	}
-	return map[string]string{
-		"netbird-server": "netbirdio/netbird-server:" + v["NETBIRD_VERSION"],
-		"postgres":       "postgres:" + v["POSTGRES_VERSION"],
+	out := map[string]string{}
+	for service, image := range map[string][2]string{
+		"netbird-server": {"netbirdio/netbird-server", v["NETBIRD_VERSION"]},
+		"postgres":       {"postgres", v["POSTGRES_VERSION"]},
+	} {
+		if out[service], err = pinned(image[0], image[1]); err != nil {
+			panic(err) // the same
+		}
 	}
+	return out
 }
 
 // NetBirdVersion returns the version of NetBird that is deployed.

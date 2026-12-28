@@ -1,0 +1,39 @@
+[Unit]
+Description=Copy new backups from the other server
+Documentation=https://github.com/muskec06/peergate
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/peergate/options
+ExecStart=/usr/local/bin/peergate backup pull --dir /opt/peergate --out /var/backups/peergate $PEERGATE_PULL
+StateDirectory=peergate
+StateDirectoryMode=0700
+ReadWritePaths=/opt/peergate -/var/backups/peergate
+# The other server is reached with SSH; Docker is not needed.
+InaccessiblePaths=-/run/docker.sock -/run/containerd
+# Nothing beyond what the command needs. It is root, but without the rights that
+# make root special; it still owns the files of peergate.
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+UMask=0077

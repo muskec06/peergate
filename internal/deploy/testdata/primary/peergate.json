@@ -1,5 +1,6 @@
 {
   "role": "primary",
   "domain": "netbird.example.com",
-  "tls": "acme"
+  "tls": "acme",
+  "acme_email": "admin@example.com"
 }

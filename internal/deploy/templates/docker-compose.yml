@@ -10,7 +10,7 @@ x-logging: &logging
 
 services:
   traefik:
-    image: traefik:{{.Versions.Traefik}}
+    image: {{image "traefik" .Versions.Traefik}}
     restart: unless-stopped
     networks:
       edge:
@@ -32,7 +32,8 @@ services:
       # Clients keep gRPC streams and relay connections open for days.
       - "--entrypoints.websecure.transport.respondingTimeouts.readTimeout=0"
       - "--entrypoints.websecure.transport.respondingTimeouts.writeTimeout=0"
-      - "--entrypoints.websecure.transport.respondingTimeouts.idleTimeout=0"
+      # Connections with nothing open on them.
+      - "--entrypoints.websecure.transport.respondingTimeouts.idleTimeout=300s"
 {{- if .ACME}}
       # DNS-01: the server needs no inbound connection to get a certificate, so
       # the standby has one while the domain still points to the primary.
@@ -54,7 +55,7 @@ services:
     logging: *logging
 
   postgres:
-    image: postgres:{{.Versions.Postgres}}
+    image: {{image "postgres" .Versions.Postgres}}
     restart: unless-stopped
     networks: [db]
     environment:
@@ -73,7 +74,7 @@ services:
     logging: *logging
 
   netbird-server:
-    image: netbirdio/netbird-server:{{.Versions.NetBird}}
+    image: {{image "netbirdio/netbird-server" .Versions.NetBird}}
     # Docker must not start NetBird when a server comes back after the other one
     # took over, and would do so with "on-failure" as well. After a reboot or a
     # crash the timer with "peergate start --if-down" does it, which looks at the
@@ -112,7 +113,7 @@ services:
   # Relay and STUN. Runs on both servers all the time, also on the standby, and
   # knows nothing but the shared secret.
   relay:
-    image: netbirdio/relay:{{.Versions.NetBird}}
+    image: {{image "netbirdio/relay" .Versions.NetBird}}
     restart: unless-stopped
     networks: [edge]
     environment:
@@ -129,7 +130,7 @@ services:
 {{- end}}
 
   dashboard:
-    image: netbirdio/dashboard:{{.Versions.Dashboard}}
+    image: {{image "netbirdio/dashboard" .Versions.Dashboard}}
     restart: unless-stopped
 {{- if .Standby}}
     profiles: [active]
