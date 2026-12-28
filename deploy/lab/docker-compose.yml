@@ -27,7 +27,7 @@ x-debian: &debian
   build: &build
     context: ../enroll-test
     dockerfile: debian.Dockerfile
-    network: host
+    network: ${LAB_BUILD_NETWORK:-default} # host, if a proxy on this machine is needed
 x-device: &device
   image: netbirdio/netbird:${LAB_NETBIRD_VERSION}
   profiles: [enroll]

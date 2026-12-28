@@ -41,7 +41,7 @@ key() { # key KIND ID: sets k
 }
 
 step "build and start the machines"
-dc build "${machines[@]}" >>"$log" 2>&1 || die "build"
+LAB_BUILD_NETWORK=${HTTPS_PROXY:+host} dc build "${machines[@]}" >>"$log" 2>&1 || die "build"
 # serve-test.sh makes client-b a gateway of Konya, but it does not forward.
 dc stop client-b >>"$log" 2>&1
 trap 'dc start client-b >>"$log" 2>&1' EXIT
