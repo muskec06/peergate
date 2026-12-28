@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "./App";
-import type { Device, Site } from "./api";
+import type { Device, Rule, Site } from "./api";
 import { I18nProvider } from "./i18n";
 import { SessionProvider } from "./session";
 
@@ -27,9 +27,21 @@ const device: Device = {
   connected: false,
   last_seen: "2026-12-28T09:00:00Z",
   login_expired: false,
+  missing: true,
   roles: [],
   gateway_of: ["konya"],
   groups: [],
+};
+const rule: Rule = {
+  name: "pg/access/read-inverters",
+  description: "Modbus",
+  enabled: true,
+  drop: false,
+  both_ways: false,
+  from: [{ kind: "role", name: "engineers" }],
+  to: [{ kind: "site", name: "konya/plant/inverter-1" }],
+  protocol: "tcp",
+  ports: ["502"],
 };
 const me = { name: "ayse", role: "viewer", version: "test" };
 
@@ -40,11 +52,11 @@ function server(answers: Record<string, Answer>) {
   const calls: string[] = [];
   const all: Record<string, Answer> = {
     "GET me": [200, me],
-    "GET status": [200, { source, devices: { total: 2, connected: 1 }, sites: { up: 1, degraded: 0, down: 1, empty: 0 } }],
+    "GET status": [200, { source, devices: { total: 2, connected: 1, missing: 1 }, sites: { up: 1, degraded: 0, down: 1, empty: 0 } }],
     "GET sites": [200, { source, total: 2, items: [site("konya", "Konya", "down"), site("ankara", "Ankara", "up")] }],
     "GET devices": [200, { source, total: 120, items: [device] }],
-    "GET sites/konya": [200, { source, site: site("konya", "Konya", "down") }],
-    "GET devices/p1": [200, { source, device, history: [{ time: "2026-12-28T09:00:00Z", connected: false }] }],
+    "GET sites/konya": [200, { source, site: site("konya", "Konya", "down"), access: [rule] }],
+    "GET devices/p1": [200, { source, device, reaches: [rule], reached_by: [], history: [{ time: "2026-12-28T09:00:00Z", connected: false }] }],
     ...answers,
   };
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
@@ -132,7 +144,7 @@ describe("pages", () => {
   });
 
   it("warns about old data", async () => {
-    server({ "GET status": [200, { source: { ...source, problem: "unreachable" }, devices: { total: 0, connected: 0 }, sites: { up: 1, degraded: 0, down: 0, empty: 0 } }] });
+    server({ "GET status": [200, { source: { ...source, problem: "unreachable" }, devices: { total: 0, connected: 0, missing: 0 }, sites: { up: 1, degraded: 0, down: 0, empty: 0 } }] });
     open();
     expect((await screen.findByRole("alert")).textContent).toMatch(/NetBird sunucusuna ulaşılamıyor.*eski/);
   });
@@ -143,12 +155,12 @@ describe("pages", () => {
     await screen.findByText("51–100 / 120");
     await user.click(screen.getByRole("button", { name: "Sonraki" }));
     expect(location.search).toBe("?offset=100");
-    await user.selectOptions(screen.getByLabelText("Durum"), "false");
-    expect(location.search).toBe("?connected=false");
+    await user.selectOptions(screen.getByLabelText("Durum"), "missing");
+    expect(location.search).toBe("?state=missing");
     await user.click(screen.getByRole("button", { name: "Cihaz" }));
-    expect(location.search).toBe("?connected=false&sort=-name");
+    expect(location.search).toBe("?state=missing&sort=-name");
     await user.type(screen.getByRole("searchbox"), "gw");
-    await waitFor(() => expect(calls.at(-1)).toBe("GET devices?limit=50&connected=false&q=gw&sort=-name"));
+    await waitFor(() => expect(calls.at(-1)).toBe("GET devices?limit=50&state=missing&q=gw&sort=-name"));
     expect(screen.getByRole("columnheader", { name: /Cihaz/ }).getAttribute("aria-sort")).toBe("descending");
   });
 
@@ -156,9 +168,14 @@ describe("pages", () => {
     server({});
     const user = open("/sites/konya", "en");
     expect(await screen.findByText("10.200.1.11")).toBeTruthy();
+    const access = screen.getByRole("table", { name: "Who may reach this site" });
+    expect(within(access).getByText("role engineers")).toBeTruthy();
+    expect(within(access).getByText("TCP 502")).toBeTruthy();
     await user.click(screen.getByRole("link", { name: "gw-konya" }));
     expect(location.pathname).toBe("/devices/p1");
     expect(await screen.findByText("Connection history")).toBeTruthy();
+    expect(screen.getByText("Missing")).toBeTruthy();
+    expect(screen.getByText("No rule: there is no access.")).toBeTruthy();
     expect(screen.getByText("Lost")).toBeTruthy();
   });
 

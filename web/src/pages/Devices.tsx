@@ -7,7 +7,7 @@ import { listQuery } from "./Sites";
 
 const columns: Column<Device>[] = [
   { key: "name", title: "device.name", sort: "name", cell: (d) => <strong>{d.name}</strong> },
-  { key: "connected", title: "device.state", sort: "connected", cell: (d) => <ConnectedLabel connected={d.connected} /> },
+  { key: "connected", title: "device.state", sort: "state", cell: (d) => <ConnectedLabel connected={d.connected} missing={d.missing} /> },
   { key: "ip", title: "device.address", cell: (d) => <span className="mono">{d.ip}</span> },
   { key: "roles", title: "device.roles", narrow: true, cell: (d) => d.roles.join(", ") },
   { key: "gateway", title: "device.gatewayOf", narrow: true, cell: (d) => d.gateway_of.join(", ") },
@@ -23,7 +23,7 @@ export function LastSeen({ device }: { device: Device }) {
 export function Devices() {
   const { t } = useI18n();
   const { searchParams } = useLocation();
-  const { data, error, reload } = useApi<Page<Device>>(`devices?${listQuery(searchParams, ["connected", "site", "role"])}`);
+  const { data, error, reload } = useApi<Page<Device>>(`devices?${listQuery(searchParams, ["state", "site", "role"])}`);
   return (
     <>
       <PageTitle extra={data && <span className="muted">{t("devices.count", { n: data.total })}</span>}>{t("devices.title")}</PageTitle>
@@ -32,12 +32,13 @@ export function Devices() {
       <div className="filters" role="search">
         <Search label={t("devices.search")} />
         <Choice
-          name="connected"
+          name="state"
           label={t("device.state")}
           options={[
             ["", t("table.all")],
-            ["true", t("state.connected")],
-            ["false", t("state.offline")],
+            ["connected", t("state.connected")],
+            ["offline", t("state.offline")],
+            ["missing", t("state.missing")],
           ]}
         />
       </div>

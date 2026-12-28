@@ -25,18 +25,37 @@ export type Device = {
   connected: boolean;
   last_seen: string;
   login_expired: boolean;
+  missing: boolean; // offline, but usually connected
   roles: string[];
   gateway_of: string[];
   groups: string[];
 };
+export type Endpoint = { kind: "role" | "gateway" | "site" | "group" | "resource"; name: string };
+export type Rule = {
+  name: string;
+  description: string;
+  enabled: boolean;
+  drop: boolean;
+  both_ways: boolean;
+  from: Endpoint[];
+  to: Endpoint[];
+  protocol: string;
+  ports: string[];
+};
 export type Page<T> = { source: Source; total: number; items: T[] };
 export type Status = {
   source: Source;
-  devices: { total: number; connected: number };
+  devices: { total: number; connected: number; missing: number };
   sites: Record<SiteState, number>;
 };
-export type DeviceDetails = { source: Source; device: Device; history: { time: string; connected: boolean }[] };
-export type SiteDetails = { source: Source; site: Site };
+export type DeviceDetails = {
+  source: Source;
+  device: Device;
+  reaches: Rule[];
+  reached_by: Rule[];
+  history: { time: string; connected: boolean }[];
+};
+export type SiteDetails = { source: Source; site: Site; access: Rule[] };
 
 /** An error with a code of internal/api, or "offline" if there was no answer. */
 export class ApiError extends Error {

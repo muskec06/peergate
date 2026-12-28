@@ -16,10 +16,6 @@ const historyAge = 90 * 24 * time.Hour
 // SaveSnapshot replaces the last state and adds what has changed to the history
 // of connections. It implements inventory.Keeper.
 func (s *Store) SaveSnapshot(ctx context.Context, snapshot *inventory.Snapshot) error {
-	data, err := json.Marshal(snapshot)
-	if err != nil {
-		return err
-	}
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		before, err := loadSnapshot(ctx, tx)
 		if err != nil {
@@ -48,9 +44,65 @@ func (s *Store) SaveSnapshot(ctx context.Context, snapshot *inventory.Snapshot) 
 			now-int64(historyAge/time.Second)); err != nil {
 			return err
 		}
+		for i, d := range snapshot.Devices {
+			if !d.Connected {
+				if snapshot.Devices[i].Missing, err = missing(ctx, tx, d.ID); err != nil {
+					return err
+				}
+			}
+		}
+		data, err := json.Marshal(snapshot)
+		if err != nil {
+			return err
+		}
 		_, err = tx.ExecContext(ctx, "INSERT INTO snapshot (id, data) VALUES (1, ?) ON CONFLICT DO UPDATE SET data = excluded.data", string(data))
 		return err
 	})
+}
+
+// A device that is lost counts as missing if it was connected for usualShare of
+// the usualTime before. It must be known for usualLeast.
+const (
+	usualTime  = 7 * 24 * time.Hour
+	usualLeast = 24 * time.Hour
+	usualShare = 0.9
+)
+
+// missing tells whether a device that is not connected usually is.
+func missing(ctx context.Context, tx *sql.Tx, device string) (bool, error) {
+	var lost int64
+	err := tx.QueryRowContext(ctx, "SELECT time FROM connections WHERE device = ? ORDER BY time DESC LIMIT 1", device).Scan(&lost)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil // nothing is known about the past
+	}
+	if err != nil {
+		return false, err
+	}
+	from := lost - int64(usualTime/time.Second)
+	// Everything in that time and the state at its begin.
+	rows, err := tx.QueryContext(ctx, `SELECT max(time, ?1), connected FROM connections WHERE device = ?2 AND time <= ?3 AND time >=
+		coalesce((SELECT max(time) FROM connections WHERE device = ?2 AND time <= ?1), 0) ORDER BY time`, from, device, lost)
+	if err != nil {
+		return false, err
+	}
+	defer rows.Close()
+	var first, since, up int64
+	var connected bool
+	for rows.Next() {
+		var t int64
+		var c bool
+		if err := rows.Scan(&t, &c); err != nil {
+			return false, err
+		}
+		if first == 0 {
+			first = t
+		} else if connected {
+			up += t - since
+		}
+		since, connected = t, c
+	}
+	known := lost - first
+	return known >= int64(usualLeast/time.Second) && float64(up) >= usualShare*float64(known), rows.Err()
 }
 
 // LoadSnapshot returns the last state, or nil. It implements inventory.Keeper.

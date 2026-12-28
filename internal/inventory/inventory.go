@@ -22,7 +22,11 @@ type Snapshot struct {
 	Time    time.Time `json:"time"` // UTC
 	Devices []Device  `json:"devices"`
 	Sites   []Site    `json:"sites"`
+	Access  []Rule    `json:"access"`
 }
+
+// everybody is the group of NetBird with every device in it.
+const everybody = "All"
 
 // Device is a NetBird peer.
 type Device struct {
@@ -40,6 +44,9 @@ type Device struct {
 	Roles        []string  `json:"roles"`      // of the plan
 	GatewayOf    []string  `json:"gateway_of"` // sites
 	Groups       []string  `json:"groups"`     // all others
+	// Missing: not connected, although it nearly always was before. The keeper
+	// finds this out, because it knows the past.
+	Missing bool `json:"missing"`
 }
 
 // State of a site.
@@ -87,6 +94,11 @@ func Fetch(ctx context.Context, c *netbird.Client) (*Snapshot, error) {
 	if err != nil {
 		return nil, err
 	}
+	policies, err := c.ListPolicies(ctx)
+	if err != nil {
+		return nil, err
+	}
+	s.Access = rules(policies)
 	gateways := map[string][]Gateway{}
 	for _, p := range peers {
 		d := device(p)
@@ -132,7 +144,7 @@ func device(p netbird.Peer) Device {
 			d.Roles = append(d.Roles, role)
 		} else if site, ok := strings.CutPrefix(g.Name, plan.GatewayPrefix); ok {
 			d.GatewayOf = append(d.GatewayOf, site)
-		} else if g.Name != "All" { // every device is in it
+		} else if g.Name != everybody {
 			d.Groups = append(d.Groups, g.Name)
 		}
 	}
@@ -186,6 +198,7 @@ func classify(err error) Problem {
 }
 
 // Keeper stores snapshots, so that a restart of peergate does not forget them.
+// SaveSnapshot also sets what follows from earlier ones (Device.Missing).
 type Keeper interface {
 	SaveSnapshot(ctx context.Context, s *Snapshot) error
 	LoadSnapshot(ctx context.Context) (*Snapshot, error) // nil if there is none

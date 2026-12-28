@@ -55,11 +55,12 @@ func TestLists(t *testing.T) {
 		{"devices", 250, 100, "device-000"},
 		{"devices?offset=200&limit=1000", 250, 50, "device-201"}, // device-007 has another name,
 		{"devices?offset=999", 250, 0, ""},
-		{"devices?connected=false", 50, 50, "device-000"},
-		{"devices?connected=true&role=role-1&limit=1", 100, 1, "device-001"},
+		{"devices?state=offline", 50, 50, "device-000"},
+		{"devices?state=connected&role=role-1&limit=1", 100, 1, "device-001"},
+		{"devices?state=missing", 0, 0, ""},
 		{"devices?sort=-last_seen&limit=1", 250, 1, "device-000"},
 		{"devices?sort=last_seen&limit=1", 250, 1, "device-249"},
-		{"devices?sort=connected&limit=1", 250, 1, "device-000"},
+		{"devices?sort=state&limit=1", 250, 1, "device-000"},
 		{"devices?q=100.92.0.24", 11, 11, "device-024"},
 		{"devices?q=ığdır", 1, 1, "IĞDIR gw"},
 		{"devices?site=igdir", 1, 1, "IĞDIR gw"},
@@ -80,7 +81,7 @@ func TestLists(t *testing.T) {
 			t.Errorf("%s: total %d, %d items, %+v", tc.path, got.Total, len(got.Items), got.Items[:min(1, len(got.Items))])
 		}
 	}
-	for _, path := range []string{"devices?limit=0", "devices?limit=1001", "devices?offset=-1", "devices?sort=x", "devices?connected=x", "sites?state=x"} {
+	for _, path := range []string{"devices?limit=0", "devices?limit=1001", "devices?offset=-1", "devices?sort=x", "devices?state=x", "sites?state=x"} {
 		if resp := s.do(call{method: "GET", path: "/api/v1/" + path, cookie: cookie}); resp.StatusCode != 400 {
 			t.Errorf("%s: %d", path, resp.StatusCode)
 		}
@@ -97,8 +98,8 @@ func TestDetailsAndStatus(t *testing.T) {
 	}
 	source := `"source":{"synced":"2026-12-28T09:00:00Z","problem":"unreachable"}`
 	for path, want := range map[string]string{
-		"status":     `"devices":{"connected":200,"total":250},"sites":{"degraded":0,"down":1,"empty":1,"up":1}`,
-		"devices/p5": `"history":[{"time":"2026-12-28T09:00:00Z","connected":false}]`, "sites/izmir": `"name":"İzmir"`,
+		"status":     `"devices":{"connected":200,"missing":0,"total":250},"sites":{"degraded":0,"down":1,"empty":1,"up":1}`,
+		"devices/p5": `"history":[{"time":"2026-12-28T09:00:00Z","connected":false}]`, "sites/izmir": `"access":[]`,
 	} {
 		if status, body := get(path); status != 200 || !strings.Contains(body, want) || !strings.Contains(body, source) {
 			t.Errorf("%s: %d %s", path, status, body)

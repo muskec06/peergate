@@ -58,6 +58,12 @@ func small() *fake {
 		"/api/networks": `[{"id":"n0","name":"by hand","resources":["r9"]},
 			{"id":"n1","name":"pg/site/konya","description":"Konya","resources":["r1","r2"]},
 			{"id":"n2","name":"pg/site/ankara","description":"Ankara","resources":[]}]`,
+		"/api/policies": `[
+			{"name":"pg/access/read","description":"Modbus","enabled":true,"rules":[{"enabled":true,"action":"accept","protocol":"tcp","port_ranges":[{"start":502,"end":502},{"start":8000,"end":8010}],
+				"sources":[{"name":"pg/role/engineers"}],"destinations":[{"name":"pg/site/konya/plant/inverter-1"},{"name":"pg/gateway/konya"}]}]},
+			{"name":"Default","enabled":false,"rules":[{"enabled":true,"action":"accept","bidirectional":true,"protocol":"all","sources":[{"name":"All"}],"destinations":[{"name":"All"}]}]},
+			{"name":"by hand","enabled":true,"rules":[{"enabled":true,"action":"drop","protocol":"udp","ports":["53"],"sources":[{"name":"others"}],"destinationResource":{"id":"p2","type":"peer"}}]},
+			{"name":"pg/access/other","enabled":true,"rules":[{"enabled":true,"bidirectional":true,"protocol":"icmp","sources":[{"name":"pg/site/konya-2"}],"destinations":[{"name":"pg/role/none"}]}]}]`,
 		"/api/networks/n1/resources": `[{"name":"pg/site/konya/plant/inverter-1","address":"10.200.1.11/32","enabled":true},
 			{"name":"pg/site/konya/plant","address":"10.200.1.0/24","enabled":true}]`,
 	}}
@@ -83,6 +89,38 @@ func TestFetch(t *testing.T) {
 	}
 	if data, _ := json.Marshal(s); strings.Contains(string(data), "null") {
 		t.Errorf("a list is null in JSON: %s", data)
+	}
+}
+
+func TestAccess(t *testing.T) {
+	s, err := Fetch(t.Context(), small().client(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := func(rules []Rule) (out []string) {
+		for _, r := range rules {
+			out = append(out, r.Name)
+		}
+		return out
+	}
+	site := s.SiteAccess("konya")
+	if want := []Rule{{
+		Name: "pg/access/read", Description: "Modbus", Enabled: true, Protocol: "tcp", Ports: []string{"502", "8000-8010"},
+		From: []Endpoint{{KindRole, "engineers"}}, To: []Endpoint{{KindGateway, "konya"}, {KindSite, "konya/plant/inverter-1"}},
+	}}; !reflect.DeepEqual(site, want) {
+		t.Errorf("site %+v", site)
+	}
+	from, to := s.DeviceAccess(s.Devices[0]) // ayse
+	if !reflect.DeepEqual(names(from), []string{"Default", "by hand", "pg/access/read"}) || !reflect.DeepEqual(names(to), []string{"Default"}) || from[0].Enabled || !from[1].Drop {
+		t.Errorf("client: %+v, %v", from, names(to))
+	}
+	from, to = s.DeviceAccess(s.Devices[1]) // gw-konya
+	if !reflect.DeepEqual(names(from), []string{"Default"}) || !reflect.DeepEqual(names(to), []string{"Default", "by hand", "pg/access/read"}) {
+		t.Errorf("gateway: %v, %v", names(from), names(to))
+	}
+	// The other direction of a rule for both ways.
+	if got := names(s.SiteAccess("konya-2")); !reflect.DeepEqual(got, []string{"pg/access/other"}) {
+		t.Errorf("both ways: %v", got)
 	}
 }
 
@@ -142,6 +180,7 @@ func BenchmarkFetch1000(b *testing.B) {
 		networks = append(networks, fmt.Sprintf(`{"id":"n%d","name":"pg/site/site-%d","resources":["r"]}`, i, i))
 		answers[fmt.Sprintf("/api/networks/n%d/resources", i)] = fmt.Sprintf(`[{"name":"pg/site/site-%d/lan","address":"10.0.0.0/24"}]`, i)
 	}
+	answers["/api/policies"] = "[]"
 	answers["/api/peers"] = "[" + strings.Join(peers, ",") + "]"
 	answers["/api/networks"] = "[" + strings.Join(networks, ",") + "]"
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, answers[r.URL.Path]) }))

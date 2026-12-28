@@ -17,8 +17,9 @@ export function SiteStateLabel({ state }: { state: SiteState }) {
   return <State tone={siteTone[state]}>{t(`state.${state}`)}</State>;
 }
 
-export function ConnectedLabel({ connected }: { connected: boolean }) {
+export function ConnectedLabel({ connected, missing }: { connected: boolean; missing?: boolean }) {
   const { t } = useI18n();
+  if (missing) return <State tone="bad">{t("state.missing")}</State>;
   return <State tone={connected ? "good" : "idle"}>{t(connected ? "state.connected" : "state.offline")}</State>;
 }
 

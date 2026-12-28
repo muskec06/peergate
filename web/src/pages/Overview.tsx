@@ -1,7 +1,7 @@
 import type { Page, Site, Status } from "../api";
 import { useI18n } from "../i18n";
 import { Link } from "../router";
-import { ConnectedCount, siteColumns } from "./Sites";
+import { siteColumns } from "./Sites";
 import { LoadError, Notice, PageTitle, SiteStateLabel, SourceNote, Table } from "../ui";
 import { useApi } from "../useApi";
 
@@ -39,9 +39,15 @@ export function Overview() {
                   </li>
                 ))}
                 <li>
+                  <Link href="/devices?state=missing">
+                    <strong>{s.devices.missing}</strong>
+                    <span>{t("overview.missing")}</span>
+                  </Link>
+                </li>
+                <li>
                   <Link href="/devices">
                     <strong>
-                      <ConnectedCount connected={s.devices.connected} total={s.devices.total} />
+                      {t("overview.ofDevices", { connected: s.devices.connected, total: s.devices.total })}
                     </strong>
                     <span>{t("overview.devices")}</span>
                   </Link>

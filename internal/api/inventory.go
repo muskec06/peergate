@@ -51,7 +51,7 @@ func (s *Server) status(w http.ResponseWriter, _ *http.Request) {
 		Sites   map[inventory.State]int `json:"sites"`
 	}{
 		newSource(snapshot, problem),
-		map[string]int{"total": 0, "connected": 0},
+		map[string]int{"total": 0, "connected": 0, "missing": 0},
 		map[inventory.State]int{inventory.StateUp: 0, inventory.StateDegraded: 0, inventory.StateDown: 0, inventory.StateEmpty: 0},
 	}
 	if snapshot != nil {
@@ -59,6 +59,9 @@ func (s *Server) status(w http.ResponseWriter, _ *http.Request) {
 		for _, d := range snapshot.Devices {
 			if d.Connected {
 				out.Devices["connected"]++
+			}
+			if d.Missing {
+				out.Devices["missing"]++
 			}
 		}
 		for _, site := range snapshot.Sites {
@@ -134,21 +137,24 @@ func (s *Server) devices(w http.ResponseWriter, r *http.Request) {
 	if snapshot != nil {
 		all = snapshot.Devices
 	}
-	text, connected, site, role := q.Get("q"), q.Get("connected"), q.Get("site"), q.Get("role")
+	text, state, site, role := q.Get("q"), q.Get("state"), q.Get("site"), q.Get("role")
 	type device = inventory.Device
 	total, items, ok := list(q, all, func(d device) bool {
 		return (text == "" || contains(d.Name, text) || contains(d.Hostname, text) || strings.Contains(d.IP, text)) &&
-			(connected == "" || strconv.FormatBool(d.Connected) == connected) &&
+			(state == "" || state == "connected" && d.Connected || state == "offline" && !d.Connected || state == "missing" && d.Missing) &&
 			(site == "" || slices.Contains(d.GatewayOf, site)) &&
 			(role == "" || slices.Contains(d.Roles, role))
 	}, map[string]func(a, b device) int{
-		"name":      func(a, b device) int { return cmp.Compare(fold(a.Name), fold(b.Name)) },
-		"connected": func(a, b device) int { return boolOrder(a.Connected, b.Connected) },
+		"name": func(a, b device) int { return cmp.Compare(fold(a.Name), fold(b.Name)) },
+		// Those that are missing first.
+		"state": func(a, b device) int {
+			return cmp.Or(boolOrder(b.Missing, a.Missing), boolOrder(a.Connected, b.Connected))
+		},
 		"last_seen": func(a, b device) int { return a.LastSeen.Compare(b.LastSeen) },
 		"version":   func(a, b device) int { return cmp.Compare(a.Version, b.Version) },
 		"os":        func(a, b device) int { return cmp.Compare(a.OS, b.OS) },
 	})
-	if !ok || connected != "" && connected != "true" && connected != "false" {
+	if !ok || !slices.Contains([]string{"", "connected", "offline", "missing"}, state) {
 		s.fail(w, http.StatusBadRequest, codeBadRequest, "unknown value in the query")
 		return
 	}
@@ -191,11 +197,15 @@ func (s *Server) device(w http.ResponseWriter, r *http.Request) {
 				s.broken(w, r, err)
 				return
 			}
+			device := snapshot.Devices[i]
+			from, to := snapshot.DeviceAccess(device)
 			s.reply(w, http.StatusOK, struct {
 				Source  source                   `json:"source"`
 				Device  inventory.Device         `json:"device"`
+				Reaches []inventory.Rule         `json:"reaches"`
+				Reached []inventory.Rule         `json:"reached_by"`
 				History []store.ConnectionChange `json:"history"`
-			}{newSource(snapshot, problem), snapshot.Devices[i], history})
+			}{newSource(snapshot, problem), device, from, to, history})
 			return
 		}
 	}
@@ -208,9 +218,10 @@ func (s *Server) site(w http.ResponseWriter, r *http.Request) {
 	if snapshot != nil {
 		if i := slices.IndexFunc(snapshot.Sites, func(x inventory.Site) bool { return x.ID == id }); i >= 0 {
 			s.reply(w, http.StatusOK, struct {
-				Source source         `json:"source"`
-				Site   inventory.Site `json:"site"`
-			}{newSource(snapshot, problem), snapshot.Sites[i]})
+				Source source           `json:"source"`
+				Site   inventory.Site   `json:"site"`
+				Access []inventory.Rule `json:"access"`
+			}{newSource(snapshot, problem), snapshot.Sites[i], snapshot.SiteAccess(id)})
 			return
 		}
 	}

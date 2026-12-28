@@ -45,3 +45,43 @@ func TestSnapshot(t *testing.T) {
 		t.Errorf("after the cleanup: a %v, b %v", a, b)
 	}
 }
+
+func TestMissing(t *testing.T) {
+	const day = 24 * time.Hour
+	type change struct {
+		after     time.Duration
+		connected bool
+	}
+	for name, tc := range map[string]struct {
+		changes []change
+		want    bool
+	}{
+		"always on until now":       {[]change{{0, true}, {3 * day, false}}, true},
+		"still away much later":     {[]change{{0, true}, {3 * day, false}, {20 * day, false}}, true},
+		"known for an hour":         {[]change{{0, true}, {time.Hour, false}}, false},
+		"never connected":           {[]change{{0, false}, {3 * day, false}}, false},
+		"a short loss before":       {[]change{{0, true}, {2 * day, false}, {2*day + time.Hour, true}, {4 * day, false}}, true},
+		"on by day only":            {[]change{{0, true}, {day / 2, false}, {day, true}, {3 * day / 2, false}, {2 * day, true}, {5 * day / 2, false}}, false},
+		"off long ago, on for days": {[]change{{0, false}, {30 * day, true}, {40 * day, false}}, true},
+		"connected":                 {[]change{{0, true}, {3 * day, true}}, false},
+	} {
+		s, ctx := newStore(t), t.Context()
+		var last *inventory.Snapshot
+		for _, c := range tc.changes {
+			last = &inventory.Snapshot{Time: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC).Add(c.after), Devices: []inventory.Device{{ID: "a", Connected: c.connected}}}
+			must(t, s.SaveSnapshot(ctx, last))
+		}
+		if got := last.Devices[0].Missing; got != tc.want {
+			t.Errorf("%s: %v", name, got)
+		}
+		if loaded, err := s.LoadSnapshot(ctx); err != nil || loaded.Devices[0].Missing != tc.want {
+			t.Errorf("%s: loaded %+v, %v", name, loaded, err)
+		}
+	}
+	s, ctx := newStore(t), t.Context()
+	snapshot := &inventory.Snapshot{Time: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), Devices: []inventory.Device{{ID: "a"}}}
+	must(t, s.SaveSnapshot(ctx, snapshot))
+	_, err := s.db.Exec("DELETE FROM connections")
+	must(t, err)
+	must(t, s.SaveSnapshot(ctx, snapshot)) // a lost history must not stop the sync
+}

@@ -4,6 +4,7 @@ import { type Key, useI18n } from "../i18n";
 import { Link } from "../router";
 import { ConnectedLabel, LoadError, Notice, PageTitle, SourceNote, State, Time } from "../ui";
 import { useApi } from "../useApi";
+import { AccessRules } from "./Access";
 import { LastSeen } from "./Devices";
 
 export function DevicePage({ id }: { id: string }) {
@@ -37,12 +38,13 @@ export function DevicePage({ id }: { id: string }) {
       <p className="crumb">
         <Link href="/devices">{t("nav.devices")}</Link>
       </p>
-      <PageTitle extra={d && <ConnectedLabel connected={d.connected} />}>{d?.name ?? t("device.name")}</PageTitle>
+      <PageTitle extra={d && <ConnectedLabel connected={d.connected} missing={d.missing} />}>{d?.name ?? t("device.name")}</PageTitle>
       {data && <SourceNote source={data.source} />}
       {error && <LoadError code={error} retry={reload} />}
       {d && data && (
         <>
           {d.login_expired && <Notice tone="warn">{t("device.loginExpired")}</Notice>}
+          {d.missing && <Notice tone="warn">{t("device.missing")}</Notice>}
           <dl className="facts">
             {facts.map(([title, value]) => (
               <div key={title}>
@@ -51,6 +53,8 @@ export function DevicePage({ id }: { id: string }) {
               </div>
             ))}
           </dl>
+          <AccessRules title={t("access.reaches")} rules={data.reaches} />
+          <AccessRules title={t("access.reachedBy")} rules={data.reached_by} />
           <section>
             <h2>{t("device.history")}</h2>
             {data.history.length === 0 ? (

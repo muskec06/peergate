@@ -3,6 +3,7 @@ import { useI18n } from "../i18n";
 import { Link } from "../router";
 import { ConnectedLabel, LoadError, Notice, PageTitle, SiteStateLabel, SourceNote, State, Time } from "../ui";
 import { useApi } from "../useApi";
+import { AccessRules } from "./Access";
 
 export function SitePage({ id }: { id: string }) {
   const { t } = useI18n();
@@ -85,6 +86,7 @@ export function SitePage({ id }: { id: string }) {
               </div>
             )}
           </section>
+          <AccessRules title={t("access.site")} rules={data.access} />
         </>
       )}
     </>
