@@ -4,8 +4,8 @@ Each session does the first "pending" or "partial" step in the table below.
 Rules: CLAUDE.md -> "Session routine". When a phase ends, its gate step puts
 the next phase's table here.
 
-**Next step:** phase-1/01-init
-**Report counter:** 0/4 completed steps (interim report at 4; phase report at phase end)
+**Next step:** phase-1/02-tls-hardening
+**Report counter:** 1/4 completed steps (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-28-phase-0-phase-end.md
 **Completed phases:** 0
 
@@ -27,7 +27,7 @@ the next phase's table here.
 
 | Step | Status | Commit |
 | --- | --- | --- |
-| [01-init](steps/phase-1/01-init.md) | pending | |
+| [01-init](steps/phase-1/01-init.md) | done | 02a5b4c |
 | [02-tls-hardening](steps/phase-1/02-tls-hardening.md) | pending | |
 | [03-install-test](steps/phase-1/03-install-test.md) | pending | |
 | [04-gate](steps/phase-1/04-gate.md) | pending | |
@@ -35,6 +35,13 @@ the next phase's table here.
 ## Handover notes (last 3)
 
 Phase 0 notes: docs/history/phase-0.md
+
+### phase-1/01-init — done (02a5b4c)
+- What exists: internal/deploy (deploy.go `Init(Options)`, secrets.go, templates/, versions.env as the only place for image versions, golden files in testdata), internal/cli/init.go; `commands` map in internal/cli/cli.go for real subcommands.
+- Next step will use: `deploy.Options`, templates/traefik.yaml and docker-compose.yml (routers have `tls: {}`, so Traefik serves its self-signed default certificate for now); extra keys such as a DNS token may be added to `.env`, unknown keys are kept.
+- Run: `go run ./cmd/peergate init --role primary --domain netbird.test --out /tmp/p`; golden files: `go test ./internal/deploy -update`
+- Decision: D-015, D-016, D-017. Database password reaches all three stores through `PGPASSWORD`.
+- Open/problem: started by hand in the session: API, OIDC, gRPC, relay WebSocket and dashboard answer through Traefik; clients through TLS are tested in step 03. After a failover, a returning old primary would start its server again: solve in Phase 2.
 
 ### phase-0/04-gate — done (6cc9744)
 - What exists: step files in docs/steps/phase-1, phase report in docs/reports, Phase 0 table and notes in docs/history/phase-0.md.
