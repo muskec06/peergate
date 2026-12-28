@@ -1,0 +1,105 @@
+package cli
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os/signal"
+	"syscall"
+
+	"github.com/muskec06/peergate/internal/backup"
+)
+
+func runBackup(args []string, stdout, stderr io.Writer) int {
+	if len(args) > 0 && args[0] == "keygen" {
+		return runBackupKeygen(args[1:], stdout, stderr)
+	}
+	o := backup.Options{Keep: backup.DefaultRetention}
+	fs := flag.NewFlagSet("backup", flag.ContinueOnError)
+	fs.Usage = func() {
+		fmt.Fprintln(fs.Output(), "Usage: peergate backup --dir <dir> --out <dir> --recipient <public key> [options]")
+		fmt.Fprintln(fs.Output(), "       peergate backup keygen --out <file>")
+		fmt.Fprintln(fs.Output())
+		fmt.Fprintln(fs.Output(), "Writes one encrypted file with everything needed to rebuild the server, then")
+		fmt.Fprintln(fs.Output(), "removes backups that are no longer needed. The server keeps running.")
+		fmt.Fprintln(fs.Output(), "keygen makes the key pair. Do that on your own computer, not on the server.")
+		fmt.Fprintln(fs.Output())
+		fs.PrintDefaults()
+	}
+	fs.StringVar(&o.Dir, "dir", "", "deployment `directory` made by \"peergate init\"")
+	fs.StringVar(&o.Out, "out", "", "`directory` for the backups")
+	fs.StringVar(&o.Recipient, "recipient", "", "public `key` (age1...) to encrypt to")
+	fs.StringVar(&o.Project, "project", backup.DefaultProject, "Compose project `name` of the deployment")
+	fs.IntVar(&o.Keep.Daily, "keep-daily", o.Keep.Daily, "number of days to keep a backup of")
+	fs.IntVar(&o.Keep.Weekly, "keep-weekly", o.Keep.Weekly, "number of weeks to keep a backup of")
+	fs.IntVar(&o.Keep.Monthly, "keep-monthly", o.Keep.Monthly, "number of months to keep a backup of")
+	if code, ok := parseFlags(fs, args, stdout, stderr); !ok {
+		return code
+	}
+	if o.Dir == "" || o.Out == "" || o.Recipient == "" {
+		fmt.Fprintln(stderr, "peergate backup: --dir, --out and --recipient are required")
+		return 2
+	}
+	// Stopped by hand or by systemd: clean up instead of dying in the middle.
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	st, err := backup.Run(ctx, o)
+	if st.File != "" {
+		fmt.Fprintf(stdout, "written  %s (%d bytes)\n", st.File, st.Size)
+	}
+	for _, name := range st.Removed {
+		fmt.Fprintf(stdout, "removed  %s\n", name)
+	}
+	if err != nil {
+		fmt.Fprintf(stderr, "peergate backup: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+func runBackupKeygen(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("backup keygen", flag.ContinueOnError)
+	fs.Usage = func() {
+		fmt.Fprintln(fs.Output(), "Usage: peergate backup keygen --out <file>")
+		fmt.Fprintln(fs.Output())
+		fs.PrintDefaults()
+	}
+	out := fs.String("out", "", "`file` for the private key")
+	if code, ok := parseFlags(fs, args, stdout, stderr); !ok {
+		return code
+	}
+	if *out == "" {
+		fmt.Fprintln(stderr, "peergate backup keygen: --out is required")
+		return 2
+	}
+	public, err := backup.NewKey(*out)
+	if err != nil {
+		fmt.Fprintf(stderr, "peergate backup keygen: %v\n", err)
+		return 1
+	}
+	fmt.Fprintf(stdout, "Private key: %s\n", *out)
+	fmt.Fprintln(stdout, "Keep it off the servers and keep a second copy: without it no backup can be read.")
+	fmt.Fprintf(stdout, "Public key for --recipient: %s\n", public)
+	return 0
+}
+
+// parseFlags handles help, wrong flags and left-over arguments. If ok is false
+// the command ends with code.
+func parseFlags(fs *flag.FlagSet, args []string, stdout, stderr io.Writer) (code int, ok bool) {
+	fs.SetOutput(stderr)
+	if len(args) == 1 && (args[0] == "-h" || args[0] == "--help") {
+		fs.SetOutput(stdout)
+	}
+	if err := fs.Parse(args); errors.Is(err, flag.ErrHelp) {
+		return 0, false
+	} else if err != nil {
+		return 2, false
+	}
+	if fs.NArg() > 0 {
+		fmt.Fprintf(stderr, "peergate %s: unexpected argument %q\n", fs.Name(), fs.Arg(0))
+		return 2, false
+	}
+	return 0, true
+}

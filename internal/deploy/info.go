@@ -2,7 +2,9 @@ package deploy
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 )
@@ -43,4 +45,24 @@ func CheckSecretsFile(dir string, mode TLSMode) error {
 		return fmt.Errorf("%s is empty", DNSTokenKey)
 	}
 	return nil
+}
+
+// Files lists everything in dir that is needed to rebuild the deployment, as
+// slash-separated relative paths: the rendered files, the secrets and the
+// user's certificate, if there is one.
+func Files(dir string) ([]string, error) {
+	files := append([]string{SecretsName}, fileOrder...)
+	for _, name := range files {
+		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
+			return nil, err
+		}
+	}
+	for _, name := range []string{CertFile, KeyFile} {
+		if _, err := os.Stat(filepath.Join(dir, CertDir, name)); err == nil {
+			files = append(files, CertDir+"/"+name)
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
+	}
+	return files, nil
 }

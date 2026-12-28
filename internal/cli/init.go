@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -13,7 +12,6 @@ import (
 func runInit(args []string, stdout, stderr io.Writer) int {
 	var o deploy.Options
 	fs := flag.NewFlagSet("init", flag.ContinueOnError)
-	fs.SetOutput(stderr)
 	fs.Usage = func() {
 		fmt.Fprintln(fs.Output(), "Usage: peergate init --role primary|standby --domain <name> --out <dir>")
 		fmt.Fprintln(fs.Output(), "         --acme-email <address> | --tls files  [--secrets <file>] [--force]")
@@ -29,17 +27,8 @@ func runInit(args []string, stdout, stderr io.Writer) int {
 	fs.StringVar(&o.ACMEEmail, "acme-email", "", "contact `address` for Let's Encrypt; needed for --tls acme")
 	fs.StringVar(&o.SecretsFile, "secrets", "", "existing secrets `file` to take over; needed for a standby (.env of the primary)")
 	fs.BoolVar(&o.Force, "force", false, "overwrite rendered files that differ (secrets are never replaced)")
-	if len(args) == 1 && (args[0] == "-h" || args[0] == "--help") {
-		fs.SetOutput(stdout)
-	}
-	if err := fs.Parse(args); errors.Is(err, flag.ErrHelp) {
-		return 0
-	} else if err != nil {
-		return 2
-	}
-	if fs.NArg() > 0 {
-		fmt.Fprintf(stderr, "peergate init: unexpected argument %q\n", fs.Arg(0))
-		return 2
+	if code, ok := parseFlags(fs, args, stdout, stderr); !ok {
+		return code
 	}
 	if o.Role == "" || o.Domain == "" || o.Dir == "" {
 		fmt.Fprintln(stderr, "peergate init: --role, --domain and --out are required")

@@ -9,6 +9,7 @@ software through public interfaces only.
 | NetBird client | Unmodified official packages/images | BSD-3-Clause |
 | NetBird Terraform provider | Generated configuration consumed by it | see upstream |
 | PostgreSQL | Unmodified official image | PostgreSQL License |
+| age (filippo.io/age, filippo.io/hpke, golang.org/x) | Go libraries, encryption of backups | BSD-3-Clause |
 
 Rule (D-004): never copy source from NetBird's `management/`, `signal/`,
 `relay/` or `combined/` directories into this repository. Go and npm

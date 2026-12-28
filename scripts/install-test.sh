@@ -69,7 +69,7 @@ check_host() {
 api_test() {
   docker run --rm --add-host "$domain:host-gateway" --entrypoint /api.test \
     -v "$work/api.test:/api.test:ro" -v "$work/ca.pem:/ca.pem:ro" -e SSL_CERT_FILE=/ca.pem \
-    -e "INSTALL_API_URL=$url" -e INSTALL_API_TOKEN "netbirdio/netbird:$NETBIRD_VERSION" -test.count=1 >>"$log" 2>&1
+    -e "INSTALL_API_URL=$url" -e INSTALL_API_TOKEN "netbirdio/netbird:$NETBIRD_VERSION" -test.run TestInstalledAPI >>"$log" 2>&1
 }
 
 # Clients reach each other over signal and relay before their connection to
@@ -126,6 +126,14 @@ jq -e '.peers.details[0].connectionType == "Relayed"' "$work/status.json" >/dev/
 jq -e '.relays.total == 2 and .relays.available == 2' "$work/status.json" >/dev/null || die "relay or STUN is not reachable"
 export INSTALL_API_TOKEN=$API_TOKEN
 api_test || die "API tests"
+
+step "back up the running server"
+"$work/peergate" backup keygen --out "$work/backup.key" >"$work/keygen.txt" || die "keygen failed"
+recipient=$(grep -o 'age1[a-z0-9]*' "$work/keygen.txt")
+"$work/peergate" backup --project peergate-install-test --dir "$work/primary" --out "$work/backups" \
+  --recipient "$recipient" >>"$log" 2>&1 || die "backup failed"
+INSTALL_BACKUP=$(ls "$work"/backups/*.tar.age) INSTALL_BACKUP_KEY=$work/backup.key \
+  "$work/api.test" -test.v -test.run TestInstalledBackup >>"$log" 2>&1 || die "the backup is not usable"
 
 step "remove the containers, keep the volumes, start again"
 before=$(peer_ids)
