@@ -30,7 +30,7 @@ func newServer(t *testing.T) *Server {
 			t.Fatal(err)
 		}
 	}
-	return New(s, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	return New(s, nil, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 }
 
 type call struct {

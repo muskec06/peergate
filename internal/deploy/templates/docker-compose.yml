@@ -101,6 +101,7 @@ services:
 {{- if not .Relays}}
     ports:
       - "3478:3478/udp"
+      - "127.0.0.1:19090:9090" # metrics, only for peergate on this server
 {{- end}}
     volumes:
       - netbird_data:/var/lib/netbird
@@ -123,6 +124,7 @@ services:
       NB_LOG_LEVEL: info
     ports:
       - "3478:3478/udp"
+      - "127.0.0.1:19090:9090" # metrics, only for peergate on this server
     logging: *logging
 {{- end}}
 

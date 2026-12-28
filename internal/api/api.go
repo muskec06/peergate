@@ -18,6 +18,7 @@ import (
 	"github.com/muskec06/peergate/internal/audit"
 	"github.com/muskec06/peergate/internal/inventory"
 	"github.com/muskec06/peergate/internal/readiness"
+	"github.com/muskec06/peergate/internal/relay"
 	"github.com/muskec06/peergate/internal/store"
 	"github.com/muskec06/peergate/internal/version"
 	"github.com/muskec06/peergate/internal/web"
@@ -51,14 +52,16 @@ type Server struct {
 	log     *slog.Logger
 	logins  *limiter
 	netbird *inventory.Syncer  // nil without access to NetBird
+	relay   *relay.Watcher     // nil without a relay on this machine
 	ready   *readiness.Watcher // nil without a deployment on this machine
 	handler http.Handler
 }
 
 // New returns the API on top of a store. Without netbird it has no devices,
-// without ready it knows nothing about backups and the standby.
-func New(s *store.Store, netbird *inventory.Syncer, ready *readiness.Watcher, log *slog.Logger) *Server {
-	srv := &Server{store: s, log: log, logins: newLimiter(), netbird: netbird, ready: ready}
+// without ready it knows nothing about backups and
+// the standby, without relay nothing about its traffic.
+func New(s *store.Store, netbird *inventory.Syncer, ready *readiness.Watcher, relay *relay.Watcher, log *slog.Logger) *Server {
+	srv := &Server{store: s, log: log, logins: newLimiter(), netbird: netbird, ready: ready, relay: relay}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, "ok\n") })
 	mux.HandleFunc("POST /api/v1/login", srv.login)
@@ -67,6 +70,7 @@ func New(s *store.Store, netbird *inventory.Syncer, ready *readiness.Watcher, lo
 	mux.HandleFunc("GET /api/v1/audit", srv.as(store.Operator, srv.audit))
 	mux.HandleFunc("GET /api/v1/status", srv.as(store.Viewer, srv.status))
 	mux.HandleFunc("GET /api/v1/health", srv.as(store.Viewer, srv.health))
+	mux.HandleFunc("GET /api/v1/relay", srv.as(store.Viewer, srv.relayTraffic))
 	mux.HandleFunc("GET /api/v1/failover", srv.as(store.Viewer, srv.failover))
 	mux.HandleFunc("GET /api/v1/devices", srv.as(store.Viewer, srv.devices))
 	mux.HandleFunc("GET /api/v1/devices/{id}", srv.as(store.Viewer, srv.device))

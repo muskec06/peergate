@@ -9,6 +9,8 @@ import (
 	"github.com/muskec06/peergate/internal/health"
 )
 
+const problemColumns = "id, source, code, object, name, severity, detail, since, closed"
+
 // problemAge is how long closed problems are kept.
 const problemAge = 90 * 24 * time.Hour
 
@@ -80,16 +82,18 @@ func (s *Store) SaveFindings(ctx context.Context, now time.Time, delay time.Dura
 // Problems returns the open problems, critical ones first, or up to limit closed
 // ones, the last one first.
 func (s *Store) Problems(ctx context.Context, open bool, limit int) ([]health.Problem, error) {
-	query := `SELECT id, source, code, object, name, severity, detail, since, closed FROM problems
-		WHERE closed IS NULL AND open ORDER BY severity, since DESC, id DESC LIMIT ?`
+	query := "SELECT " + problemColumns + " FROM problems WHERE closed IS NULL AND open ORDER BY severity, since DESC, id DESC LIMIT ?"
 	if !open {
-		query = `SELECT id, source, code, object, name, severity, detail, since, closed FROM problems
-			WHERE closed IS NOT NULL ORDER BY closed DESC, id DESC LIMIT ?`
+		query = "SELECT " + problemColumns + " FROM problems WHERE closed IS NOT NULL ORDER BY closed DESC, id DESC LIMIT ?"
 	}
 	rows, err := s.db.QueryContext(ctx, query, limit)
 	if err != nil {
 		return nil, err
 	}
+	return scanProblems(rows)
+}
+
+func scanProblems(rows *sql.Rows) ([]health.Problem, error) {
 	defer rows.Close()
 	out := []health.Problem{}
 	for rows.Next() {

@@ -121,6 +121,8 @@ clients exec -T client-b netbird status --json >"$work/status.json"
 jq -e '.peers.details[0].connectionType == "Relayed"' "$work/status.json" >/dev/null || die "client-b is not relayed"
 # Relay and STUN server, both as the client sees them.
 jq -e '.relays.total == 2 and .relays.available == 2' "$work/status.json" >/dev/null || die "relay or STUN is not reachable"
+curl -sSf --noproxy '*' "http://${bind_ip:-127.0.0.1}:19090/metrics" 2>>"$log" |
+  awk '/^relay_transfer_sent_bytes_total/ {sent += $NF} END {exit !(sent > 0)}' || die "the relay does not count its traffic"
 export INSTALL_API_TOKEN=$API_TOKEN
 api_test || die "API tests"
 

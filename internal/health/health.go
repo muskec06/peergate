@@ -4,11 +4,13 @@ package health
 import (
 	"context"
 	"log/slog"
+	"maps"
 	"slices"
 	"time"
 
 	"github.com/muskec06/peergate/internal/inventory"
 	"github.com/muskec06/peergate/internal/readiness"
+	"github.com/muskec06/peergate/internal/relay"
 )
 
 // Severity of a problem.
@@ -27,6 +29,8 @@ const (
 	SiteDegraded   = "site_degraded"
 	DeviceMissing  = "device_missing"
 	DiskLow        = "disk_low"
+	RelayDown      = "relay_down"
+	AlertFailed    = "alert_failed"
 )
 
 // Source is a part of the world that is looked at as a whole. If it could not be
@@ -39,6 +43,8 @@ const (
 	fromReading  Source = "reading"  // whether the deployment can be read
 	fromFailover Source = "failover" // what it says
 	fromDisk     Source = "disk"
+	fromRelay    Source = "relay"
+	fromAlerts   Source = "alerts"
 )
 
 // Finding is something that is wrong at one time. Source, code and object
@@ -75,6 +81,8 @@ type Checker struct {
 		Current() (*inventory.Snapshot, inventory.Problem)
 	}
 	Readiness interface{ Current() *readiness.Report }
+	Relay     interface{ Current() *relay.State }
+	Alerts    interface{ Failing() map[string]string } // channel to error
 	// Disks are directories whose file systems must not become full.
 	Disks []string
 	Delay time.Duration
@@ -126,6 +134,21 @@ func (c *Checker) Look(ctx context.Context) error {
 		if r := c.Readiness.Current(); r != nil {
 			l, f := failover(r)
 			looked, found = append(looked, l...), append(found, f...)
+		}
+	}
+	if c.Relay != nil {
+		if s := c.Relay.Current(); s != nil {
+			looked = append(looked, fromRelay)
+			if s.Error != "" {
+				found = append(found, Finding{Source: fromRelay, Code: RelayDown, Severity: Critical, Detail: s.Error})
+			}
+		}
+	}
+	if c.Alerts != nil {
+		looked = append(looked, fromAlerts)
+		failing := c.Alerts.Failing()
+		for _, name := range slices.Sorted(maps.Keys(failing)) {
+			found = append(found, Finding{Source: fromAlerts, Code: AlertFailed, Object: name, Name: name, Severity: Warning, Detail: failing[name]})
 		}
 	}
 	if len(c.Disks) > 0 {

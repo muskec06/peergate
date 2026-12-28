@@ -49,14 +49,40 @@ group=$(api GET "$nb/groups" | jq -c --arg n "pg/gateway/$site" '[.[] | select(.
 [ -n "$group" ] || die "the site $site is not there; run scripts/plan-test.sh"
 api PUT "$nb/groups/$(jq -r .id <<<"$group")" "$(jq -c --arg b "$b" '{name, peers: [$b]}' <<<"$group")" >>"$log"
 
+# A receiver of alerts, which notes how many problems each message opens and closes.
+printf 'http://127.0.0.1:18482/hook' >"$work/hook-url"
+openssl rand -hex 16 >"$work/hook-secret"
+chmod 600 "$work/hook-url" "$work/hook-secret"
+printf 'language: en\nwebhook: {url_file: %s, secret_file: %s}\n' "$work/hook-url" "$work/hook-secret" >"$work/alerts.yaml"
+: >"$work/alerts.txt"
+python3 - "$work/alerts.txt" "$work/hook-secret" 2>>"$log" <<'EOF' &
+import hashlib, hmac, http.server, json, sys
+secret = open(sys.argv[2]).read().strip().encode()
+class Hook(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers["Content-Length"]))
+        t, v = (x.split("=")[1] for x in self.headers["Peergate-Signature"].split(","))
+        good = v == hmac.new(secret, t.encode() + b"." + body, hashlib.sha256).hexdigest()
+        m = json.loads(body)
+        codes = lambda kind: [p["code"] for p in m[kind] if p["code"] == "site_down"]
+        if good and codes("opened") + codes("closed"):
+            print("opened" if codes("opened") else "closed", file=open(sys.argv[1], "a"))
+        self.send_response(204 if good else 403)
+        self.end_headers()
+http.server.HTTPServer(("127.0.0.1", 18482), Hook).serve_forever()
+EOF
+receiver=$!
+trap 'kill "$receiver"' EXIT
+told() { [ "$(xargs <"$work/alerts.txt")" = "$1" ]; }
+metrics=http://$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$(dc ps -q netbird-server)"):9090/metrics
 run() {
-  "$work/peergate" serve --db "$db" --listen "${console#http://}" --netbird-url "$LAB_API_URL" --netbird-token "$work/token" --interval 1s --problem-delay 3s >>"$log" 2>&1 &
+  "$work/peergate" serve --db "$db" --listen "${console#http://}" --netbird-url "$LAB_API_URL" --netbird-token "$work/token" --interval 1s --problem-delay 3s --relay-metrics "$metrics" --alerts "$work/alerts.yaml" >>"$log" 2>&1 &
   server=$!
   for _ in $(seq 50); do curl -sf --noproxy '*' "$console/healthz" >>"$log" 2>&1 && break || sleep 0.1; done
 }
 run
 cleanup() {
-  kill "$server" ${browser:-} 2>>"$log" || true
+  kill "$server" "$receiver" ${browser:-} 2>>"$log" || true
   dc start client-b >>"$log" 2>&1 || true
 }
 trap cleanup EXIT
@@ -70,6 +96,7 @@ connected() { ask "devices?q=lab-client-b" | jq -e --argjson c "$1" '.items[0].c
 
 wait_for 10 netbird-server "client-b to be shown as connected" connected true
 ask status | jq -e '.source.problem == "" and .devices.connected >= 2' >>"$log" || die "status"
+ask relay | jq -e '.state.error == ""' >>"$log" || die "relay"
 seen=$work/seen
 : >"$seen"
 sees() { [ "$(tail -n 1 "$seen")" = "$1" ]; }
@@ -83,6 +110,7 @@ wait_for 30 netbird-server "the browser to show the site as unreachable" sees Un
 problem() { ask health | jq -ce --arg s "$site" --arg list "$1" '[.[$list][] | select(.code == "site_down" and .object == $s) | [.id, .since]] | select(length == 1)'; }
 wait_for 20 netbird-server "the site to be a problem" problem open
 before=$(problem open)
+wait_for 20 netbird-server "the alert" told opened
 kill "$server"
 wait "$server" || die "peergate did not end cleanly"
 run
@@ -95,6 +123,7 @@ ask "devices/$id" | jq -e '[.history[].connected] == [true, false, true]' >>"$lo
 ask audit | jq -e 'any(.entries[]; .action == "user.add") and any(.entries[]; .action == "login")' >>"$log" || die "audit log"
 wait_for 20 netbird-server "the problem to be closed" problem closed
 [ "$(problem closed)" = "$before" ] || die "another problem was closed"
+wait_for 20 netbird-server "the message that the problem is over" told "opened closed"
 wait "$browser" || die "the browser"
 browser=
 

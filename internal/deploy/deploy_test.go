@@ -6,6 +6,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -286,5 +288,28 @@ func TestComposeConfig(t *testing.T) {
 	}
 	if out := services(s, "--profile", "active"); !strings.Contains(out, "netbird-server") {
 		t.Errorf("an activated standby starts: %s", out)
+	}
+}
+
+// Docker opens published ports past the firewall of the host.
+func TestPublishedPorts(t *testing.T) {
+	open := []string{"80:80", "443:443", "3478:3478/udp"}
+	for _, relays := range [][]string{nil, {"relay1.example.com", "relay2.example.com"}} {
+		o := primary("")
+		o.Relays = relays
+		files, err := render(o, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := 0
+		for _, m := range regexp.MustCompile(`(?m)^ +- "([0-9.:]+:[0-9]+(?:/udp)?)"`).FindAllStringSubmatch(string(files["docker-compose.yml"]), -1) {
+			found++
+			if !slices.Contains(open, m[1]) && !strings.HasPrefix(m[1], "127.0.0.1:") {
+				t.Errorf("the port %s is open to everybody", m[1])
+			}
+		}
+		if found != 4 {
+			t.Errorf("found %d ports, want 4", found)
+		}
 	}
 }

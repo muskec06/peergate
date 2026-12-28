@@ -22,6 +22,9 @@ On the active server, as root:
    With `--dir` (and `--backups`, if they are not in `/var/backups/peergate`) the
    console also shows whether the next failover would work.
 
+   With `--alerts <file>` it tells about problems by e-mail and webhook, see
+   [alerts.md](alerts.md).
+
 ## Open
 The console only answers on the server itself (D-032). From your computer:
 
@@ -41,6 +44,9 @@ and then http://localhost:8480 in the browser.
   certificates and disks that are nearly full. Something counts once it has lasted
   for 2 minutes (`--problem-delay`). While NetBird cannot be read, the problems of
   sites and devices stay as they were.
+- The traffic of the relay is read from its metrics, which a deployment publishes on
+  `127.0.0.1:19090` only. Deployments made by an older peergate get this port when
+  `peergate init` and `docker compose up -d` run again. Days and months are in UTC.
 - If NetBird does not answer, the console shows the last known state and says how
   old it is. This also survives a restart of peergate.
 - A site appears once the network plan is applied; see [plan.md](plan.md).

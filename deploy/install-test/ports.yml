@@ -9,3 +9,4 @@ services:
   netbird-server:
     ports: !override
       - "${TEST_BIND_IP}:3478:3478/udp"
+      - "${TEST_BIND_IP}:19090:9090"

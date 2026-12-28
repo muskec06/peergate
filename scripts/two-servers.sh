@@ -48,9 +48,9 @@ cleanup() {
 # own. Bind it to one address and give it its own network, nothing else.
 localize() {
   local dir=$work/$1
-  sed -i -E "s/- \"(80:80|443:443|3478:3478\/udp)\"/- \"$2:\1\"/; s/172\.30\.0\./$3./" "$dir/docker-compose.yml"
+  sed -i -E "s/- \"(80:80|443:443|3478:3478\/udp)\"/- \"$2:\1\"/; s/127\.0\.0\.1:19090/$2:19090/; s/172\.30\.0\./$3./" "$dir/docker-compose.yml"
   sed -i "s/172\.30\.0\./$3./" "$dir/config.yaml"
-  [ "$(grep -c "\"$2:" "$dir/docker-compose.yml")" = 3 ] || die "could not bind $1 to one address"
+  [ "$(grep -c "\"$2:" "$dir/docker-compose.yml")" = 4 ] || die "could not bind $1 to one address"
 }
 
 # write_hosts ADDRESS: where $domain leads; the relays never move. Written in

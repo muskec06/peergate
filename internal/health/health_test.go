@@ -10,6 +10,7 @@ import (
 
 	"github.com/muskec06/peergate/internal/inventory"
 	"github.com/muskec06/peergate/internal/readiness"
+	"github.com/muskec06/peergate/internal/relay"
 )
 
 var now = time.Date(2026, 12, 28, 12, 0, 0, 0, time.UTC)
@@ -19,14 +20,17 @@ type world struct {
 	snapshot *inventory.Snapshot
 	problem  inventory.Problem
 	report   *readiness.Report
+	relay    *relay.State
 	looked   []Source
 	found    []Finding
 }
 
 type ready struct{ *world }
+type relays struct{ *world }
 
 func (w *world) Current() (*inventory.Snapshot, inventory.Problem) { return w.snapshot, w.problem }
 func (r ready) Current() *readiness.Report                         { return r.report }
+func (r relays) Current() *relay.State                             { return r.relay }
 func (w *world) SaveFindings(_ context.Context, _ time.Time, _ time.Duration, looked []Source, found []Finding) error {
 	w.looked, w.found = looked, found
 	return nil
@@ -51,11 +55,12 @@ func TestLook(t *testing.T) {
 		"failover": {world{report: &readiness.Report{Problems: []readiness.Problem{readiness.BackupOld, readiness.StandbyLate}}}, 0.5,
 			[]Source{fromReading, fromFailover, fromDisk}, []string{"critical backup_old ", "warning standby_late "}},
 		"deployment unreadable": {world{report: &readiness.Report{Problems: []readiness.Problem{readiness.Unreadable}}}, 0.5, []Source{fromReading, fromDisk}, []string{"warning unreadable "}},
+		"relay":                 {world{relay: &relay.State{Error: "refused"}}, 0.5, []Source{fromRelay, fromDisk}, []string{"critical relay_down "}},
 		"disk":                  {world{}, 0.05, []Source{fromDisk}, []string{"warning disk_low /data"}},
 		"disk full":             {world{}, 0.01, []Source{fromDisk}, []string{"critical disk_low /data"}},
 	} {
 		w := tc.w
-		c := &Checker{Keeper: &w, Network: &w, Readiness: ready{&w}, Disks: []string{"/data"}, MaxAge: 5 * time.Minute, Log: slog.New(slog.DiscardHandler),
+		c := &Checker{Keeper: &w, Network: &w, Readiness: ready{&w}, Relay: relays{&w}, Disks: []string{"/data"}, MaxAge: 5 * time.Minute, Log: slog.New(slog.DiscardHandler),
 			now: func() time.Time { return now }, free: func(string) (float64, error) { return tc.free, nil }}
 		if err := c.Look(t.Context()); err != nil {
 			t.Fatal(err)

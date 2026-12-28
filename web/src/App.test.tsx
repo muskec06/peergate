@@ -68,6 +68,7 @@ function server(answers: Record<string, Answer>) {
     "GET sites/konya": [200, { source, site: site("konya", "Konya", "down"), access: [rule] }],
     "GET devices/p1": [200, { source, device, reaches: [rule], reached_by: [], history: [{ time: "2026-12-28T09:00:00Z", connected: false }] }],
     "GET failover": [200, { configured: true, report }],
+    "GET relay": [200, { configured: true, state: { time: "2026-12-28T09:00:00Z", error: "", active: 4 }, months: [{ month: "2026-12", sent: 2.5e9, received: 1e9 }] }],
     ...answers,
   };
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
@@ -207,6 +208,14 @@ describe("pages", () => {
     expect(screen.getByText(/The last backup failed/)).toBeTruthy();
     expect(screen.getByText("no space left on device")).toBeTruthy();
     expect(screen.getAllByText(/docs\/deploy\/backup\.md/).length).toBe(2);
+  });
+
+  it("shows what goes over the relay", async () => {
+    server({});
+    open("/");
+    expect(await screen.findByText(/Şu an 4 cihazın/)).toBeTruthy();
+    expect(screen.getByText("Aralık 2026")).toBeTruthy();
+    expect(screen.getByText(/2,5 GB gönderildi, 1 GB alındı/)).toBeTruthy();
   });
 
   it("lists what is wrong and leads to it", async () => {

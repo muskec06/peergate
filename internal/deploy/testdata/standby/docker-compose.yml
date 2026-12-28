@@ -84,6 +84,7 @@ services:
       NB_SETUP_PAT_ENABLED: ${NB_SETUP_PAT_ENABLED:-false}
     ports:
       - "3478:3478/udp"
+      - "127.0.0.1:19090:9090" # metrics, only for peergate on this server
     volumes:
       - netbird_data:/var/lib/netbird
       - ./config.yaml:/etc/netbird/config.yaml:ro

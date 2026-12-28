@@ -32,6 +32,8 @@ function build(language: Language) {
     },
     dateTime: (iso: string) => dateTime.format(new Date(iso)),
     date: (iso: string) => date.format(new Date(iso)),
+    /** month is such as 2026-12. */
+    month: (month: string) => new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${month}-01T00:00:00Z`)),
     ago: (iso: string, now = Date.now()) => {
       const seconds = Math.min(0, Math.round((new Date(iso).getTime() - now) / 1000));
       if (seconds > -60) return relative.format(seconds, "second");

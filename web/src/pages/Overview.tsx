@@ -1,4 +1,4 @@
-import type { Page, Site, Status } from "../api";
+import type { Page, Relay, Site, Status } from "../api";
 import { useI18n } from "../i18n";
 import { Link } from "../router";
 import { siteColumns } from "./Sites";
@@ -72,6 +72,30 @@ export function Overview() {
           </p>
         </section>
       )}
+      <RelayTraffic />
     </>
+  );
+}
+
+function RelayTraffic() {
+  const { t, bytes, month } = useI18n();
+  const { data } = useApi<Relay>("relay", 60_000);
+  if (!data?.configured) return null;
+  return (
+    <section>
+      <h2>{t("relay.title")}</h2>
+      {data.state && <p>{data.state.error ? t("problem.relay_down") : t("relay.active", { n: data.state.active })}</p>}
+      {data.months.length > 0 && (
+        <dl className="facts">
+          {data.months.slice(0, 3).map((m) => (
+            <div key={m.month}>
+              <dt>{month(m.month)}</dt>
+              <dd>{t("relay.traffic", { sent: bytes(m.sent), received: bytes(m.received) })}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      <p className="muted small">{t("relay.about")}</p>
+    </section>
   );
 }

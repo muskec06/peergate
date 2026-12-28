@@ -69,6 +69,8 @@ function more(p: HealthProblem): string {
       return `/devices/${id}`;
     case "netbird_unreadable":
     case "disk_low":
+    case "relay_down":
+    case "alert_failed":
       return "";
     default:
       return "/failover";

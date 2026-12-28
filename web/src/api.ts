@@ -94,8 +94,14 @@ export type HealthProblem = {
   severity: "critical" | "warning";
   since: string;
   closed: string | null;
-} & ({ code: "netbird_unreadable"; detail: Exclude<Problem, ""> } | { code: FailoverProblem | "site_down" | "site_degraded" | "device_missing" | "disk_low"; detail: string });
+} & ({ code: "netbird_unreadable"; detail: Exclude<Problem, ""> } | { code: FailoverProblem | "site_down" | "site_degraded" | "device_missing" | "disk_low" | "relay_down" | "alert_failed"; detail: string });
 export type Health = { open: HealthProblem[]; closed: HealthProblem[] };
+
+export type Relay = {
+  configured: boolean;
+  state: { time: string; error: string; active: number } | null;
+  months: { month: string; sent: number; received: number }[];
+};
 
 /** An error with a code of internal/api, or "offline" if there was no answer. */
 export class ApiError extends Error {

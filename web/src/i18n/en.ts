@@ -177,6 +177,13 @@ export const en: Record<Key, string> = {
   "overview.open": "Open problems: {n}",
   "overview.openMore": "Show problems",
 
+  "relay.title": "Relay",
+  "relay.active": "Devices with traffic over the relay right now: {n}",
+  "relay.traffic": "{sent} sent, {received} received",
+  "relay.about": "Devices that cannot connect directly send their traffic over this server, where it counts towards the traffic quota. NetBird has no numbers for single devices; “netbird status -d” on a gateway shows its connections.",
+  "problem.alert_failed": "Alerts cannot be sent this way. Try its settings with “peergate alert test”.",
+  "problem.relay_down": "The relay does not answer. Devices that cannot connect directly do not reach each other.",
+
   "table.all": "All",
   "table.sortBy": "Sort by {column}",
   "table.previous": "Previous",

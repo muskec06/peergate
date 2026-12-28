@@ -88,6 +88,26 @@ var migrations = []string{
 	) STRICT;
 	CREATE UNIQUE INDEX problems_now ON problems(source, code, object) WHERE closed IS NULL;
 	CREATE INDEX problems_closed ON problems(closed) WHERE closed IS NOT NULL;`,
+
+	`CREATE TABLE relay_counter ( -- the last reading
+		id       INTEGER PRIMARY KEY CHECK (id = 1),
+		sent     INTEGER NOT NULL,
+		received INTEGER NOT NULL
+	) STRICT;
+	CREATE TABLE relay_traffic (
+		day      TEXT PRIMARY KEY, -- in UTC
+		sent     INTEGER NOT NULL,
+		received INTEGER NOT NULL
+	) STRICT, WITHOUT ROWID;`,
+
+	`CREATE TABLE alerts ( -- what a channel was told
+		channel TEXT NOT NULL,
+		problem INTEGER NOT NULL REFERENCES problems(id) ON DELETE CASCADE,
+		told    INTEGER NOT NULL, -- when, for the last time
+		ended   INTEGER NOT NULL, -- it knows that the problem is over
+		PRIMARY KEY (channel, problem)
+	) STRICT, WITHOUT ROWID;
+	CREATE INDEX alerts_problem ON alerts(problem);`,
 }
 
 // Open opens the database, creates it if needed and updates its schema.

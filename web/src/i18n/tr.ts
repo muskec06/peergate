@@ -175,6 +175,13 @@ export const tr = {
   "overview.open": "{n} açık sorun var.",
   "overview.openMore": "Sorunları göster",
 
+  "relay.title": "Aktarma sunucusu",
+  "relay.active": "Şu an {n} cihazın trafiği aktarma sunucusundan geçiyor.",
+  "relay.traffic": "{sent} gönderildi, {received} alındı",
+  "relay.about": "Doğrudan bağlanamayan cihazların trafiği bu sunucudan geçer ve sunucunun kotasını kullanır. NetBird cihaz başına bilgi vermez; bir ağ geçidinin bağlantıları orada “netbird status -d” ile görülür.",
+  "problem.alert_failed": "Bu kanaldan uyarı gönderilemiyor. Ayarlarını “peergate alert test” ile deneyin.",
+  "problem.relay_down": "Aktarma sunucusu yanıt vermiyor. Doğrudan bağlanamayan cihazlar birbirine erişemez.",
+
   "table.all": "Tümü",
   "table.sortBy": "{column} sütununa göre sırala",
   "table.previous": "Önceki",
