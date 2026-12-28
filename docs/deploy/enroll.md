@@ -38,7 +38,9 @@ release and set `NETBIRD_TARBALL=<file>`; the script checks it.
 
 - `install` may run again at any time. It repairs what is missing.
 - After a change of the site's LANs, write the script again and run its `install`.
-- `sh gateway-<site>.sh remove` takes back what `install` has made.
+- `sh gateway-<site>.sh remove` takes back what `install` has made, and
+  the machine leaves NetBird. If NetBird cannot be reached, it says so after some seconds:
+  delete the machine in the dashboard then. The settings stay in `/var/lib/netbird`.
 - The script turns on forwarding, so the gateway also forwards between its own
   networks. If they must stay apart, for example the plant and an office network,
   say so in the firewall of the machine.

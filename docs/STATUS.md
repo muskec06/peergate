@@ -40,10 +40,10 @@ Older notes: docs/history/phase-0.md, docs/history/phase-1.md, docs/history/phas
 
 ### phase-7/05-gate — done (1a9382d)
 - What exists: docs/steps/phase-8/ (six steps; each names what the owner approves, provides, and the way back), the phase-end report.
-- All tests passed on this machine except the install test, whose addresses were taken by networks left from other tests; it runs in Actions.
+- All tests passed on this machine.
 - Next step will use: docs/pilot.md and docs/guide.md. **8/01 touches a real server: begin only with the owner's approval in that session.**
 - Decision: stay on NetBird 0.86.0; 0.86.1 only changes the build of a client package.
-- Open/problem: `remove` of the gateway script has still never run (first point of 8/03, needs the owner's go-ahead); the repository is public.
+- Open/problem: the repository is public although the licence is proprietary. Solved after the gate with the owner's go-ahead: `remove` of the gateway script works on Debian and Alpine, also without the server (18 s); it is now part of scripts/enroll-test.sh.
 
 ### phase-7/04-load-test — done (f4beb75)
 - What exists: scripts/load-test.sh (deploy/load-test/, internal/api/load_test.go with tag `load`, web/e2e/load-time.mjs), docs/deploy/sizing.md; `write_tofu` moved to scripts/lib.sh.

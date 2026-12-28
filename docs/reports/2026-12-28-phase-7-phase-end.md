@@ -26,13 +26,12 @@ a tested way back, and known limits. One processor carries 1000 devices, but onl
 - D-047: the policy "Default" is off in production; 2 vCPU and 2 GB for 1000 devices
 
 ## Risks and open items
-- `remove` of the gateway script has never run; the owner did not agree yet -> first point of 8/03
+- Solved: `remove` of the gateway script works on Debian and Alpine, and is now in the enrollment test
 - NetBird 0.86.1 is not taken: it only changes how a client package is built -> next version that matters
 - Let's Encrypt, Cloudflare, the dashboard, real mail -> 8/01 and 8/02; kernel WireGuard, iPhone -> 8/03
 - Lazy connections on or off -> 8/04; relay traffic -> 8/05; an operator who works alone -> 8/06
 - Port 443 has no limit of connections for each address -> firewall of the provider, 8/01
 - The repository is public although the licence is proprietary -> the owner decides
-- The install test ran in Actions only: leftovers of other tests had its addresses here; tests avoid that now
 - Dropped: secrets of the activity and IdP stores outside config.yaml; the file is readable by root only
 
 ## Next

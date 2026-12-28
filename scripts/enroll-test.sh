@@ -2,8 +2,8 @@
 # From the plan to a device that is reached: makes keys, sets up a gateway on
 # Debian and one on Alpine with the script of peergate, and enrolls two notebooks.
 # Both sites have the same LAN. Needs the lab (scripts/lab.sh up) with the
-# example plan (scripts/plan-test.sh). The machines stay in the lab until
-# "scripts/lab.sh down"; another run repairs them instead of starting anew.
+# example plan (scripts/plan-test.sh). At the end two gateways are taken back. The
+# machines stay in the lab until "scripts/lab.sh down"; another run uses them again.
 # Command output: /tmp/enroll-test.log.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -78,6 +78,7 @@ script konya gateway-konya check >>"$log" 2>&1 || die "check on gateway-konya"
 if $fresh; then
   ! dc exec -T -e NETBIRD_TARBALL=/etc/hostname gateway-konya sh /root/gateway-konya.sh install </dev/null >>"$log" 2>&1 || die "a wrong file was installed"
   ! dc exec -T gateway-konya sh -c 'ls -d /usr/local/bin/netbird /etc/peergate-gateway /usr/local/sbin/peergate-gateway' >>"$log" 2>&1 || die "check or a refused file has changed something"
+  dc exec -T gateway-konya sh -c 'echo 0 >/proc/sys/net/ipv4/ip_forward' # Docker turns it on; "remove" has to turn it off again
 fi
 
 step "set up both gateways"
@@ -177,6 +178,34 @@ up() {
     jq -e '[.. | objects | select(.id? == "konya" or .id? == "ankara-site-2") | .state] | length == 2 and all(. == "up" or . == "degraded")'
 }
 wait_for 30 client-a "both sites to be shown as running" up
+
+step "take gateways back"
+enrolled_ids() { api GET "$nb/peers" | jq -c --arg h "$1" '[.[] | select(.hostname == $h) | .id] | sort'; }
+traces() { # traces MACHINE: what is left of a gateway
+  dc exec -T "$1" sh -c 'ls -d /usr/local/bin/netbird /usr/local/sbin/peergate-gateway /etc/peergate-gateway /run/netns/pg-nat \
+      /etc/systemd/system/netbird.service /etc/systemd/system/peergate-gateway.service /etc/init.d/netbird /etc/init.d/peergate-gateway 2>/dev/null
+    find /etc/systemd/system/multi-user.target.wants /etc/runlevels/default -name "*netbird*" -o -name "peergate*" 2>/dev/null
+    ip -o link show | grep -E "pg-nat|wt0"
+    ip route show | grep -E "169.254.77|wt0"
+    iptables-save | grep -E "pg-nat|169.254.77|wt0"
+    :'
+}
+take_back() { # take_back SITE MACHINE
+  local before after left
+  [ -n "$(traces "$2")" ] || die "nothing is seen of the gateway on $2, so its removal proves nothing"
+  before=$(enrolled_ids "$2")
+  script "$1" "$2" remove >>"$log" 2>&1 || die "remove on $2"
+  left=$(traces "$2")
+  [ -z "$left" ] || die "left on $2 after remove: $left"
+  after=$(enrolled_ids "$2")
+  [ "$(jq length <<<"$after")" = $(($(jq length <<<"$before") - 1)) ] || die "$2 is still in NetBird"
+  ! script "$1" "$2" remove >>"$log" 2>&1 || die "a second remove on $2 finds something"
+}
+joined gateway-konya || wait_for 30 gateway-konya "gateway-konya to be back" joined gateway-konya
+take_back konya gateway-konya
+take_back ankara-site-2 gateway-ankara
+[ "$(dc exec -T gateway-konya cat /proc/sys/net/ipv4/ip_forward)" = 0 ] || die "forwarding is not as it was before install"
+wait_for 20 client-a "the engineer to reach the inverter over the other gateway" answers notebook-engineer $inverter "inverter in Konya"
 
 for s in "${secrets[@]}"; do
   ! grep -rqaF -- "$s" "$log" "$work/peergate.db"* || die "a key is in the log or in the database"

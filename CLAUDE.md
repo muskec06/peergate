@@ -48,7 +48,7 @@ product. Details: docs/PROJECT.md (never read end to end, see below).
 - scripts/upgrade-test.sh  (from the NetBird version before to the current one and back, about 1 minute; log in /tmp/upgrade-test.log; leaves stopped containers)
 - scripts/plan-test.sh ; scripts/same-lan-test.sh ; scripts/serve-test.sh  (need the lab; about 10 seconds each; logs in /tmp/<name>-test.log)
 - cd web && npm run check && npm test && npm run build  (console; the build goes into internal/web/dist, which is not committed)
-- scripts/enroll-test.sh  (keys, gateways and notebooks from end to end, 40 seconds; needs the lab after plan-test.sh and serve-test.sh)
+- scripts/enroll-test.sh  (keys, gateways and notebooks from end to end, and gateways taken back, 1 minute; needs the lab after plan-test.sh and serve-test.sh)
 - scripts/load-test.sh [devices [clients]]  (NetBird and peergate with 100 to 1000 devices, 1 to 2 minutes, not in CI; log in /tmp/load-test.log; leaves stopped containers)
 - scripts/outage-test.sh stop|silent|always [minutes]  (measures an outage, not in CI)
 - python3 scripts/progress.py  (progress summary; raw data for reports)
