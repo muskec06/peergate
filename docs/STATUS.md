@@ -42,14 +42,14 @@ Older notes: docs/history/phase-0.md, docs/history/phase-1.md, docs/history/phas
 - What exists: docs/emergencies.md, docs/tr/{kilavuz,acil-durumlar}.md, docs/pilot.md, docs/images/console.png; `store.Open` makes its directory (found by following the guide).
 - Next step will use: scripts/install-test.sh already covers parts 2 and 3 of the guide with a test CA (init, check, start, setup, services, backup, verify).
 - Run: `go test ./internal/cli -run Docs`
-- Remaining: follow docs/guide.md word for word on a bare Debian container, parts 4 to 6 above all; find where the NetBird dashboard sets the network range and write it into both languages.
+- Remaining: follow docs/guide.md word for word on a bare Debian container, parts 4 to 6 above all.
 
 ### phase-7/02a-guide — done (86d6bd3)
 - What exists: docs/guide.md, `peergate setup` (internal/cli/setup.go, `netbird.SetUp`), docs test (internal/cli/docs_test.go: dead links, unknown options), README without plans.
 - Next step will use: docs/guide.md as it stands, on a bare Debian container (image `peergate-lab-debian` has systemd).
 - Run: `go test ./internal/cli -run Docs`
 - Decision: D-044.
-- Open/problem: where the dashboard sets the network range was not found in NetBird's documents; the guide only says "in the settings". The binary must be built with `CGO_ENABLED=0`, otherwise it does not run on Alpine (03-packaging).
+- Open/problem: menu names were read from the dashboard 2.104.0 image, check them again at an update. The binary must be built with `CGO_ENABLED=0`, otherwise it does not run on Alpine (03-packaging).
 
 ### phase-7/01-hardening — done (e878aa4)
 - What exists: deploy/systemd (units, `options.example`), docs/deploy/systemd.md, docs/security.md, internal/deploy/images.txt (digests), `deploy.Rebuild` (restore renders anew), limits in `backup.Pull`, `govulncheck` and `npm audit` in CI, actions pinned to commits.

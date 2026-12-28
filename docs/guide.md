@@ -70,7 +70,7 @@ As root on the server:
 ## 4. The network plan
 1. On your computer copy `examples/plan` to `my-plan`, a git repository of your own. Put
    your site, its LAN and your roles into it; [plan.md](plan.md) explains the files.
-2. In the settings of the dashboard set the network range to the one of
+2. In the dashboard: Settings, Networks, "Network Range": enter the range of
    `organization.yaml`, before the first device joins. `peergate plan diff` says whether
    the two agree.
 3. In the dashboard: Users, your own user, Access Tokens, Create Access Token, for one

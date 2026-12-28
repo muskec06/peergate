@@ -72,8 +72,8 @@ Sunucuda root olarak:
 1. Bilgisayarınızda `examples/plan` klasörünü `my-plan` adıyla kopyalayın ve kendi git
    deponuz yapın. Sahanızı, LAN'ını ve rolleri yazın; dosyaları
    [../plan.md](../plan.md) açıklar.
-2. NetBird panelinin ayarlarında ağ aralığını `organization.yaml` içindekiyle aynı yapın; ilk
-   cihaz katılmadan önce. `peergate plan diff` ikisinin aynı olup olmadığını söyler.
+2. Panelde Settings, Networks, "Network Range": `organization.yaml` içindeki aralığı yazın;
+   ilk cihaz katılmadan önce. `peergate plan diff` ikisinin aynı olup olmadığını söyler.
 3. Panelde: Users, kendi kullanıcınız, Access Tokens, Create Access Token, bir günlük. Hemen
    kopyalayın, yalnızca bir kez gösterilir. Sonra:
    ```
