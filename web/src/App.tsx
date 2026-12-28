@@ -3,6 +3,7 @@ import { type Key, useI18n } from "./i18n";
 import { DevicePage } from "./pages/Device";
 import { Devices } from "./pages/Devices";
 import { FailoverPage } from "./pages/Failover";
+import { HealthPage } from "./pages/Health";
 import { Login } from "./pages/Login";
 import { Overview } from "./pages/Overview";
 import { SitePage } from "./pages/Site";
@@ -32,6 +33,7 @@ export function App() {
 
 const nav: [href: string, title: Key][] = [
   ["/", "nav.overview"],
+  ["/health", "nav.health"],
   ["/sites", "nav.sites"],
   ["/devices", "nav.devices"],
   ["/failover", "nav.failover"],
@@ -50,6 +52,7 @@ function page(path: string): ReactNode {
   if (more !== undefined) return undefined;
   if (!section) return <Overview />;
   const name = id && decode(id);
+  if (section === "health" && !id) return <HealthPage />;
   if (section === "failover" && !id) return <FailoverPage />;
   if (section === "sites") return name ? <SitePage key={name} id={name} /> : <Sites />;
   if (section === "devices") return name ? <DevicePage key={name} id={name} /> : <Devices />;

@@ -62,7 +62,7 @@ function server(answers: Record<string, Answer>) {
   const calls: string[] = [];
   const all: Record<string, Answer> = {
     "GET me": [200, me],
-    "GET status": [200, { source, devices: { total: 2, connected: 1, missing: 1 }, sites: { up: 1, degraded: 0, down: 1, empty: 0 } }],
+    "GET status": [200, { source, devices: { total: 2, connected: 1, missing: 1 }, sites: { up: 1, degraded: 0, down: 1, empty: 0 }, problems: 0 }],
     "GET sites": [200, { source, total: 2, items: [site("konya", "Konya", "down"), site("ankara", "Ankara", "up")] }],
     "GET devices": [200, { source, total: 120, items: [device] }],
     "GET sites/konya": [200, { source, site: site("konya", "Konya", "down"), access: [rule] }],
@@ -201,13 +201,34 @@ describe("pages", () => {
   it("tells what to do about a failed and an old backup", async () => {
     const bad: FailoverReport = { ...report, problems: ["backup_old", "backup_failed"], backup: { ...report.backup, error: "no space left on device" } };
     server({ "GET failover": [200, { configured: true, report: bad }] });
-    const user = open("/", "en");
-    await user.click(await screen.findByRole("link", { name: "Show details" }));
+    open("/failover", "en");
     expect(await screen.findByText("Problems to repair: 2")).toBeTruthy();
     expect(screen.getByText(/older than 13 hours/)).toBeTruthy();
     expect(screen.getByText(/The last backup failed/)).toBeTruthy();
     expect(screen.getByText("no space left on device")).toBeTruthy();
     expect(screen.getAllByText(/docs\/deploy\/backup\.md/).length).toBe(2);
+  });
+
+  it("lists what is wrong and leads to it", async () => {
+    const problem = { since: "2026-12-28T09:00:00Z", closed: null, detail: "" };
+    const list = {
+      open: [
+        { ...problem, id: 1, code: "site_down", object: "konya", name: "Konya", severity: "critical" },
+        { ...problem, id: 2, code: "netbird_unreadable", object: "", name: "", severity: "critical", detail: "unreachable" },
+      ],
+      closed: [{ ...problem, id: 3, code: "backup_old", object: "", name: "", severity: "critical", closed: "2026-12-28T10:00:00Z" }],
+    };
+    server({
+      "GET health": [200, list],
+      "GET status": [200, { source, devices: { total: 2, connected: 1, missing: 1 }, sites: { up: 1, degraded: 0, down: 1, empty: 0 }, problems: 2 }],
+    });
+    const user = open("/", "en");
+    await user.click(await screen.findByRole("link", { name: "Show problems" }));
+    expect(await screen.findByText("Open problems: 2")).toBeTruthy();
+    expect(screen.getByText(/The NetBird server cannot be reached/)).toBeTruthy();
+    expect(screen.getByText(/older than 13 hours/)).toBeTruthy();
+    await user.click(screen.getByRole("link", { name: "Details" }));
+    expect(location.pathname).toBe("/sites/konya");
   });
 
   it("tells how to see backups if peergate runs elsewhere", async () => {

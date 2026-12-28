@@ -72,6 +72,22 @@ var migrations = []string{
 		PRIMARY KEY (device, time)
 	) STRICT, WITHOUT ROWID;
 	CREATE INDEX connections_time ON connections(time);`,
+
+	`CREATE TABLE problems (
+		id       INTEGER PRIMARY KEY AUTOINCREMENT,
+		source   TEXT NOT NULL,
+		code     TEXT NOT NULL,
+		object   TEXT NOT NULL,
+		name     TEXT NOT NULL,
+		severity TEXT NOT NULL,
+		detail   TEXT NOT NULL,
+		since    INTEGER NOT NULL,
+		open     INTEGER NOT NULL, -- it has lasted long enough
+		gone     INTEGER,          -- since when it is not seen any more
+		closed   INTEGER
+	) STRICT;
+	CREATE UNIQUE INDEX problems_now ON problems(source, code, object) WHERE closed IS NULL;
+	CREATE INDEX problems_closed ON problems(closed) WHERE closed IS NOT NULL;`,
 }
 
 // Open opens the database, creates it if needed and updates its schema.

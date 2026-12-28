@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"sync"
 	"syscall"
@@ -22,6 +23,7 @@ import (
 	"github.com/muskec06/peergate/internal/api"
 	"github.com/muskec06/peergate/internal/audit"
 	"github.com/muskec06/peergate/internal/deploy"
+	"github.com/muskec06/peergate/internal/health"
 	"github.com/muskec06/peergate/internal/inventory"
 	"github.com/muskec06/peergate/internal/netbird"
 	"github.com/muskec06/peergate/internal/readiness"
@@ -54,13 +56,14 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	dir := fs.String("dir", "", "deployment `directory` on this server, to show the state of backups and standby")
 	backups := fs.String("backups", "/var/backups/peergate", "`directory` with the backups of this server")
 	interval := fs.Duration("interval", 30*time.Second, "time between two looks at NetBird")
+	delay := fs.Duration("problem-delay", 2*time.Minute, "how long something must be wrong before it counts as a problem")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
 		return 2
 	}
-	if fs.NArg() > 0 || (*netbirdURL == "") != (*tokenFile == "") || *interval < time.Second {
+	if fs.NArg() > 0 || (*netbirdURL == "") != (*tokenFile == "") || *interval < time.Second || *delay < 0 {
 		fs.Usage()
 		return 2
 	}
@@ -115,6 +118,16 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		ready = readiness.New(*dir, *backups)
 		running.Go(func() { ready.Run(watching, time.Minute) })
 	}
+	checker := &health.Checker{Keeper: s, Disks: []string{filepath.Dir(*path)}, Delay: *delay, MaxAge: 2**interval + time.Minute, Log: log}
+	// Not the nil pointers themselves: an interface with one inside is not nil.
+	if syncer != nil {
+		checker.Network = syncer
+	}
+	if ready != nil {
+		checker.Readiness = ready
+		checker.Disks = append(checker.Disks, *backups)
+	}
+	running.Go(func() { checker.Run(watching, *interval) })
 	server := &http.Server{
 		Handler:           api.New(s, syncer, ready, log),
 		ReadHeaderTimeout: 10 * time.Second,

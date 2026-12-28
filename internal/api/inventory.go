@@ -45,16 +45,24 @@ func newSource(snapshot *inventory.Snapshot, problem inventory.Problem) source {
 	return source{&snapshot.Time, problem}
 }
 
-func (s *Server) status(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 	snapshot, problem := s.current()
+	open, err := s.store.Problems(r.Context(), true, maxOpen)
+	if err != nil {
+		s.broken(w, r, err)
+		return
+	}
 	out := struct {
 		Source  source                  `json:"source"`
 		Devices map[string]int          `json:"devices"`
 		Sites   map[inventory.State]int `json:"sites"`
+		// Problems are all that are open, see /api/v1/health.
+		Problems int `json:"problems"`
 	}{
 		newSource(snapshot, problem),
 		map[string]int{"total": 0, "connected": 0, "missing": 0},
 		map[inventory.State]int{inventory.StateUp: 0, inventory.StateDegraded: 0, inventory.StateDown: 0, inventory.StateEmpty: 0},
+		len(open),
 	}
 	if snapshot != nil {
 		out.Devices["total"] = len(snapshot.Devices)

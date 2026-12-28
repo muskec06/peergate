@@ -47,6 +47,7 @@ export type Status = {
   source: Source;
   devices: { total: number; connected: number; missing: number };
   sites: Record<SiteState, number>;
+  problems: number;
 };
 export type DeviceDetails = {
   source: Source;
@@ -85,6 +86,16 @@ export type FailoverReport = {
   cert_expires: string | null;
 };
 export type Failover = { configured: boolean; report: FailoverReport | null };
+
+export type HealthProblem = {
+  id: number;
+  object: string;
+  name: string;
+  severity: "critical" | "warning";
+  since: string;
+  closed: string | null;
+} & ({ code: "netbird_unreadable"; detail: Exclude<Problem, ""> } | { code: FailoverProblem | "site_down" | "site_degraded" | "device_missing" | "disk_low"; detail: string });
+export type Health = { open: HealthProblem[]; closed: HealthProblem[] };
 
 /** An error with a code of internal/api, or "offline" if there was no answer. */
 export class ApiError extends Error {

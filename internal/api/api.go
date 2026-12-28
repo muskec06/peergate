@@ -66,6 +66,7 @@ func New(s *store.Store, netbird *inventory.Syncer, ready *readiness.Watcher, lo
 	mux.HandleFunc("GET /api/v1/me", srv.as(store.Viewer, srv.me))
 	mux.HandleFunc("GET /api/v1/audit", srv.as(store.Operator, srv.audit))
 	mux.HandleFunc("GET /api/v1/status", srv.as(store.Viewer, srv.status))
+	mux.HandleFunc("GET /api/v1/health", srv.as(store.Viewer, srv.health))
 	mux.HandleFunc("GET /api/v1/failover", srv.as(store.Viewer, srv.failover))
 	mux.HandleFunc("GET /api/v1/devices", srv.as(store.Viewer, srv.devices))
 	mux.HandleFunc("GET /api/v1/devices/{id}", srv.as(store.Viewer, srv.device))

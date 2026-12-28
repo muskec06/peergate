@@ -49,15 +49,18 @@ group=$(api GET "$nb/groups" | jq -c --arg n "pg/gateway/$site" '[.[] | select(.
 [ -n "$group" ] || die "the site $site is not there; run scripts/plan-test.sh"
 api PUT "$nb/groups/$(jq -r .id <<<"$group")" "$(jq -c --arg b "$b" '{name, peers: [$b]}' <<<"$group")" >>"$log"
 
-"$work/peergate" serve --db "$db" --listen "${console#http://}" --netbird-url "$LAB_API_URL" --netbird-token "$work/token" --interval 1s >>"$log" 2>&1 &
-server=$!
+run() {
+  "$work/peergate" serve --db "$db" --listen "${console#http://}" --netbird-url "$LAB_API_URL" --netbird-token "$work/token" --interval 1s --problem-delay 3s >>"$log" 2>&1 &
+  server=$!
+  for _ in $(seq 50); do curl -sf --noproxy '*' "$console/healthz" >>"$log" 2>&1 && break || sleep 0.1; done
+}
+run
 cleanup() {
   kill "$server" ${browser:-} 2>>"$log" || true
   dc start client-b >>"$log" 2>&1 || true
 }
 trap cleanup EXIT
 
-for _ in $(seq 50); do curl -sf --noproxy '*' "$console/healthz" >>"$log" 2>&1 && break || sleep 0.1; done
 # The cookie is marked Secure, so curl would not send it back over HTTP.
 session=$(curl -sS --noproxy '*' -D - -o /dev/null -H 'Content-Type: application/json' -d @- "$console/api/v1/login" \
   <<<"{\"name\":\"ayse\",\"password\":\"$password\"}" | sed -n 's/^Set-Cookie: \(__Host-peergate=[^;]*\).*/\1/p')
@@ -76,11 +79,22 @@ wait_for 30 netbird-server "the browser to show the site as up" sees Up
 dc stop client-b >>"$log" 2>&1
 wait_for 30 netbird-server "client-b to be shown as offline" connected false
 wait_for 30 netbird-server "the browser to show the site as unreachable" sees Unreachable
+# site_down becomes a problem, which survives a restart of peergate.
+problem() { ask health | jq -ce --arg s "$site" --arg list "$1" '[.[$list][] | select(.code == "site_down" and .object == $s) | [.id, .since]] | select(length == 1)'; }
+wait_for 20 netbird-server "the site to be a problem" problem open
+before=$(problem open)
+kill "$server"
+wait "$server" || die "peergate did not end cleanly"
+run
+sleep 4
+[ "$(problem open)" = "$before" ] || die "the restart has opened the problem anew"
 dc start client-b >>"$log" 2>&1
 wait_for 60 netbird-server "client-b to be shown as connected again" connected true
 id=$(ask "devices?q=lab-client-b" | jq -r '.items[0].id')
 ask "devices/$id" | jq -e '[.history[].connected] == [true, false, true]' >>"$log" || die "history"
 ask audit | jq -e 'any(.entries[]; .action == "user.add") and any(.entries[]; .action == "login")' >>"$log" || die "audit log"
+wait_for 20 netbird-server "the problem to be closed" problem closed
+[ "$(problem closed)" = "$before" ] || die "another problem was closed"
 wait "$browser" || die "the browser"
 browser=
 

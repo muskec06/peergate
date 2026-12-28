@@ -37,6 +37,10 @@ and then http://localhost:8480 in the browser.
   see whether a backup was ever tried with `peergate restore --verify`.
 - "Missing" is a device that is offline although it was connected for at least 90 %
   of the week before.
+- "Problems" lists what is wrong now: sites, missing devices, backups, standby,
+  certificates and disks that are nearly full. Something counts once it has lasted
+  for 2 minutes (`--problem-delay`). While NetBird cannot be read, the problems of
+  sites and devices stay as they were.
 - If NetBird does not answer, the console shows the last known state and says how
   old it is. This also survives a restart of peergate.
 - A site appears once the network plan is applied; see [plan.md](plan.md).

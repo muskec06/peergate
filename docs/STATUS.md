@@ -19,7 +19,7 @@ the next phase's table here.
 | 3 | Network plan | 6 | done |
 | 4 | API and read-only console | 7 | done |
 | 5 | Enrollment and gateways | 4 | done |
-| 6 | Monitoring and actions | 4 | active |
+| 6 | Monitoring and actions | 5 | active |
 | 7 | Release | 5 | pending |
 | 8 | Pilot (real infrastructure) | 6 | pending |
 
@@ -28,6 +28,7 @@ the next phase's table here.
 | Step | Status | Commit |
 | --- | --- | --- |
 | [01-health-checks](steps/phase-6/01-health-checks.md) | pending | |
+| [01b-relay-traffic](steps/phase-6/01b-relay-traffic.md) | pending | |
 | [02-alerts](steps/phase-6/02-alerts.md) | pending | |
 | [03-console-actions](steps/phase-6/03-console-actions.md) | pending | |
 | [04-gate](steps/phase-6/04-gate.md) | pending | |
