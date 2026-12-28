@@ -41,7 +41,8 @@ product. Details: docs/PROJECT.md (never read end to end, see below).
 ## Commands
 - bash scripts/setup.sh        (container is ephemeral: run at the START of every session)
 - go build ./... ; go vet ./... ; gofmt -l . ; go test ./... 
-- go test -tags lab ./...      (needs the lab; only in the step that says so and at phase gates)
+- scripts/lab.sh up|down|status|logs [service]  (local lab; log in /tmp/lab.log, API URL and token in data/lab/lab.env)
+- go vet -tags lab ./... ; go test -tags lab ./...  (tests need the lab; only in the step that says so and at phase gates)
 - python3 scripts/progress.py  (progress summary; raw data for reports)
 
 ## Session routine
@@ -122,4 +123,4 @@ If context is running out or a problem cannot be solved, before stopping:
 - Messages to the user are Turkish.
 
 ## Current phase
-Phase 0 — Foundation.
+Phase 1 — Deploy kit.
