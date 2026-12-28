@@ -1,0 +1,19 @@
+[
+  {
+    "allow_extra_dns_labels": false,
+    "auto_groups": [],
+    "ephemeral": false,
+    "expires": "2027-01-27T08:54:04.13419Z",
+    "id": "dcp27b5cm88b0978a3d0",
+    "key": "7D492****",
+    "last_used": "2026-12-28T08:54:05.499363Z",
+    "name": "lab",
+    "revoked": false,
+    "state": "valid",
+    "type": "reusable",
+    "updated_at": "2026-12-28T08:54:04.134192Z",
+    "usage_limit": 0,
+    "used_times": 2,
+    "valid": true
+  }
+]

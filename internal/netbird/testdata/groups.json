@@ -1,0 +1,39 @@
+[
+  {
+    "id": "dcp27b5cm88b0978a3b0",
+    "issued": "api",
+    "name": "All",
+    "peers": [
+      {
+        "id": "dcp27bdcm88b0978a3gg",
+        "name": "lab-client-b"
+      },
+      {
+        "id": "dcp27bdcm88b0978a3l0",
+        "name": "lab-client-a"
+      }
+    ],
+    "peers_count": 2,
+    "resources": null,
+    "resources_count": 0
+  },
+  {
+    "id": "dcp28otcm88b0978a5bg",
+    "issued": "api",
+    "name": "site-a",
+    "peers": [
+      {
+        "id": "dcp27bdcm88b0978a3l0",
+        "name": "lab-client-a"
+      }
+    ],
+    "peers_count": 1,
+    "resources": [
+      {
+        "id": "dcp28otcm88b0978a5g0",
+        "type": "subnet"
+      }
+    ],
+    "resources_count": 1
+  }
+]

@@ -1,0 +1,15 @@
+[
+  {
+    "description": "test",
+    "id": "dcp28otcm88b0978a5eg",
+    "name": "site-a",
+    "policies": [],
+    "resources": [
+      "dcp28otcm88b0978a5g0"
+    ],
+    "routers": [
+      "dcp28otcm88b0978a5hg"
+    ],
+    "routing_peers_count": 1
+  }
+]

@@ -1,0 +1,18 @@
+[
+  {
+    "address": "198.51.100.0/24",
+    "description": "",
+    "enabled": false,
+    "groups": [
+      {
+        "id": "dcp28otcm88b0978a5bg",
+        "name": "site-a",
+        "peers_count": 1,
+        "resources_count": 1
+      }
+    ],
+    "id": "dcp28otcm88b0978a5g0",
+    "name": "lan",
+    "type": "subnet"
+  }
+]

@@ -1,0 +1,128 @@
+[
+  {
+    "accessible_peers_count": 0,
+    "approval_required": false,
+    "city_name": "",
+    "connected": true,
+    "connection_ip": "172.18.0.5",
+    "country_code": "",
+    "created_at": "2026-12-28T08:54:05.497257Z",
+    "dns_label": "lab-client-a.netbird.selfhosted",
+    "ephemeral": false,
+    "extra_dns_labels": [],
+    "geoname_id": 0,
+    "groups": [
+      {
+        "id": "dcp27b5cm88b0978a3b0",
+        "name": "All",
+        "peers_count": 2,
+        "resources_count": 0
+      },
+      {
+        "id": "dcp28otcm88b0978a5bg",
+        "name": "site-a",
+        "peers_count": 1,
+        "resources_count": 1
+      }
+    ],
+    "hostname": "lab-client-a",
+    "id": "dcp27bdcm88b0978a3l0",
+    "inactivity_expiration_enabled": false,
+    "ip": "100.100.128.173",
+    "ipv6": "fdad:acb7:efd4:bc2e:8ebe:b8e2:6119:97ff",
+    "kernel_version": "6.18.44-fc-v5796",
+    "last_login": "2026-12-28T08:54:05.497257Z",
+    "last_seen": "2026-12-28T08:57:02.187338Z",
+    "local_flags": {
+      "block_inbound": false,
+      "block_lan_access": false,
+      "disable_client_routes": false,
+      "disable_dns": false,
+      "disable_firewall": false,
+      "disable_server_routes": false,
+      "lazy_connection_enabled": false,
+      "pq_mlkem_enabled": false,
+      "pq_mlkem_strict": false,
+      "remote_jobs_allowed": false,
+      "rosenpass_enabled": false,
+      "rosenpass_permissive": false,
+      "server_ssh_allowed": false,
+      "server_vnc_allowed": false
+    },
+    "login_expiration_enabled": false,
+    "login_expired": false,
+    "name": "lab-client-a",
+    "network_addresses": [
+      {
+        "mac": "56:e5:8f:8b:a3:80",
+        "net_ip": "172.18.0.5/16"
+      }
+    ],
+    "os": "Alpine Linux 3.24.4",
+    "serial_number": "",
+    "ssh_enabled": false,
+    "ui_version": "",
+    "user_id": "",
+    "version": "0.86.0"
+  },
+  {
+    "accessible_peers_count": 0,
+    "approval_required": false,
+    "city_name": "",
+    "connected": true,
+    "connection_ip": "172.18.0.4",
+    "country_code": "",
+    "created_at": "2026-12-28T08:54:05.436571Z",
+    "dns_label": "lab-client-b.netbird.selfhosted",
+    "ephemeral": false,
+    "extra_dns_labels": [],
+    "geoname_id": 0,
+    "groups": [
+      {
+        "id": "dcp27b5cm88b0978a3b0",
+        "name": "All",
+        "peers_count": 2,
+        "resources_count": 0
+      }
+    ],
+    "hostname": "lab-client-b",
+    "id": "dcp27bdcm88b0978a3gg",
+    "inactivity_expiration_enabled": false,
+    "ip": "100.100.161.76",
+    "ipv6": "fdad:acb7:efd4:bc2e:afa7:e71d:3a0c:3702",
+    "kernel_version": "6.18.44-fc-v5796",
+    "last_login": "2026-12-28T08:54:05.436571Z",
+    "last_seen": "2026-12-28T08:57:02.187338Z",
+    "local_flags": {
+      "block_inbound": false,
+      "block_lan_access": false,
+      "disable_client_routes": false,
+      "disable_dns": false,
+      "disable_firewall": false,
+      "disable_server_routes": false,
+      "lazy_connection_enabled": false,
+      "pq_mlkem_enabled": false,
+      "pq_mlkem_strict": false,
+      "remote_jobs_allowed": false,
+      "rosenpass_enabled": false,
+      "rosenpass_permissive": false,
+      "server_ssh_allowed": false,
+      "server_vnc_allowed": false
+    },
+    "login_expiration_enabled": false,
+    "login_expired": false,
+    "name": "lab-client-b",
+    "network_addresses": [
+      {
+        "mac": "92:50:0d:42:8e:e7",
+        "net_ip": "172.18.0.4/16"
+      }
+    ],
+    "os": "Alpine Linux 3.24.4",
+    "serial_number": "",
+    "ssh_enabled": false,
+    "ui_version": "",
+    "user_id": "",
+    "version": "0.86.0"
+  }
+]

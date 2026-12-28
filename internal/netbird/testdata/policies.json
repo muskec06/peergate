@@ -1,0 +1,36 @@
+[
+  {
+    "description": "This is a default rule that allows connections between all the resources",
+    "enabled": true,
+    "id": "dcp27b5cm88b0978a3bg",
+    "name": "Default",
+    "rules": [
+      {
+        "action": "accept",
+        "bidirectional": true,
+        "description": "This is a default rule that allows connections between all the resources",
+        "destinations": [
+          {
+            "id": "dcp27b5cm88b0978a3b0",
+            "name": "All",
+            "peers_count": 2,
+            "resources_count": 0
+          }
+        ],
+        "enabled": true,
+        "id": "dcp27b5cm88b0978a3bg",
+        "name": "Default",
+        "protocol": "all",
+        "sources": [
+          {
+            "id": "dcp27b5cm88b0978a3b0",
+            "name": "All",
+            "peers_count": 2,
+            "resources_count": 0
+          }
+        ]
+      }
+    ],
+    "source_posture_checks": null
+  }
+]

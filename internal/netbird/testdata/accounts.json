@@ -1,0 +1,52 @@
+[
+  {
+    "created_at": "2026-12-28T08:54:04.106304Z",
+    "created_by": "CiRjZDYyYjE1NC0xODBkLTQ0YmUtYjg0OS02MmZhOTk3MWFlY2QSBWxvY2Fs",
+    "domain": "netbird.selfhosted",
+    "domain_category": "private",
+    "id": "dcp27b5cm88b0978a3a0",
+    "onboarding": {
+      "onboarding_flow_pending": true,
+      "signup_form_pending": true
+    },
+    "settings": {
+      "agent_network_only": false,
+      "auto_update_always": false,
+      "auto_update_version": "disabled",
+      "dns_domain": "",
+      "embedded_idp_enabled": true,
+      "extra": {
+        "network_traffic_logs_enabled": false,
+        "network_traffic_logs_groups": null,
+        "network_traffic_packet_counter_enabled": false,
+        "peer_approval_enabled": false,
+        "user_approval_required": true,
+        "user_email_mapping_enabled": false
+      },
+      "groups_propagation_enabled": true,
+      "ipv6_enabled_groups": [
+        "dcp27b5cm88b0978a3b0"
+      ],
+      "jwt_allow_groups": [],
+      "jwt_groups_claim_name": "",
+      "jwt_groups_enabled": false,
+      "lazy_connection_enabled": true,
+      "local_auth_disabled": false,
+      "local_mfa_enabled": false,
+      "metrics_push_enabled": false,
+      "network_range": "100.100.0.0/16",
+      "network_range_v6": "fdad:acb7:efd4:bc2e::/64",
+      "peer_expose_enabled": false,
+      "peer_expose_groups": null,
+      "peer_hostname_collision_rejected": false,
+      "peer_inactivity_expiration": 600,
+      "peer_inactivity_expiration_enabled": false,
+      "peer_login_expiration": 86400,
+      "peer_login_expiration_enabled": true,
+      "peer_login_select_account_enabled": false,
+      "pq_mlkem_mode": "off",
+      "regular_users_view_blocked": true,
+      "routing_peer_dns_resolution_enabled": true
+    }
+  }
+]

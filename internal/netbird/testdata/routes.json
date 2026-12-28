@@ -1,0 +1,19 @@
+[
+  {
+    "description": "",
+    "domains": null,
+    "enabled": false,
+    "groups": [
+      "dcp28otcm88b0978a5bg"
+    ],
+    "id": "dcp28otcm88b0978a5d0",
+    "keep_route": false,
+    "masquerade": true,
+    "metric": 100,
+    "network": "192.0.2.0/24",
+    "network_id": "route-a",
+    "network_type": "IPv4",
+    "peer": "dcp27bdcm88b0978a3l0",
+    "skip_auto_apply": false
+  }
+]

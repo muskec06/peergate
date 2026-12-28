@@ -1,0 +1,51 @@
+[
+  {
+    "activity": "Network router created",
+    "activity_code": "network.router.create",
+    "id": "43",
+    "initiator_email": "admin@lab.example",
+    "initiator_id": "CiRjZDYyYjE1NC0xODBkLTQ0YmUtYjg0OS02MmZhOTk3MWFlY2QSBWxvY2Fs",
+    "initiator_name": "Lab Admin",
+    "meta": {
+      "network_id": "dcp28otcm88b0978a5eg",
+      "network_name": "site-a",
+      "peer": "dcp27bdcm88b0978a3l0",
+      "peer_groups": "<nil>"
+    },
+    "target_id": "dcp28otcm88b0978a5hg",
+    "timestamp": "2026-12-28T08:57:07.229652Z"
+  },
+  {
+    "activity": "Resource added to group",
+    "activity_code": "resource.group.add",
+    "id": "42",
+    "initiator_email": "admin@lab.example",
+    "initiator_id": "CiRjZDYyYjE1NC0xODBkLTQ0YmUtYjg0OS02MmZhOTk3MWFlY2QSBWxvY2Fs",
+    "initiator_name": "Lab Admin",
+    "meta": {
+      "id": "dcp28otcm88b0978a5bg",
+      "name": "site-a",
+      "resource_id": "dcp28otcm88b0978a5g0",
+      "resource_name": "lan",
+      "resource_type": "subnet"
+    },
+    "target_id": "dcp28otcm88b0978a5bg",
+    "timestamp": "2026-12-28T08:57:07.215755Z"
+  },
+  {
+    "activity": "Network resource created",
+    "activity_code": "network.resource.create",
+    "id": "41",
+    "initiator_email": "admin@lab.example",
+    "initiator_id": "CiRjZDYyYjE1NC0xODBkLTQ0YmUtYjg0OS02MmZhOTk3MWFlY2QSBWxvY2Fs",
+    "initiator_name": "Lab Admin",
+    "meta": {
+      "name": "lan",
+      "network_id": "dcp28otcm88b0978a5eg",
+      "network_name": "site-a",
+      "type": "subnet"
+    },
+    "target_id": "dcp28otcm88b0978a5g0",
+    "timestamp": "2026-12-28T08:57:07.215746Z"
+  }
+]

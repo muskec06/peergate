@@ -1,0 +1,10 @@
+[
+  {
+    "enabled": true,
+    "id": "dcp28otcm88b0978a5hg",
+    "masquerade": true,
+    "metric": 100,
+    "peer": "dcp27bdcm88b0978a3l0",
+    "peer_groups": null
+  }
+]
