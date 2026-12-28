@@ -1,0 +1,182 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import { App } from "./App";
+import type { Device, Site } from "./api";
+import { I18nProvider } from "./i18n";
+import { SessionProvider } from "./session";
+
+const source = { synced: new Date(Date.now() - 5000).toISOString(), problem: "" };
+const site = (id: string, name: string, state: Site["state"]): Site => ({
+  id,
+  name,
+  state,
+  networks: [
+    { name: "plant", address: "10.200.1.0/24", enabled: true },
+    { name: "plant/inverter-1", address: "10.200.1.11/32", enabled: true },
+  ],
+  gateways: state === "empty" ? [] : [{ id: "p1", name: `gw-${id}`, connected: state === "up", last_seen: "2026-12-28T09:00:00Z" }],
+});
+const device: Device = {
+  id: "p1",
+  name: "gw-konya",
+  hostname: "gw",
+  ip: "100.92.0.7",
+  os: "Linux",
+  version: "0.86.0",
+  connected: false,
+  last_seen: "2026-12-28T09:00:00Z",
+  login_expired: false,
+  roles: [],
+  gateway_of: ["konya"],
+  groups: [],
+};
+const me = { name: "ayse", role: "viewer", version: "test" };
+
+type Answer = [status: number, body: unknown] | "offline";
+
+/** A server that answers from a table; what it is asked goes into calls. */
+function server(answers: Record<string, Answer>) {
+  const calls: string[] = [];
+  const all: Record<string, Answer> = {
+    "GET me": [200, me],
+    "GET status": [200, { source, devices: { total: 2, connected: 1 }, sites: { up: 1, degraded: 0, down: 1, empty: 0 } }],
+    "GET sites": [200, { source, total: 2, items: [site("konya", "Konya", "down"), site("ankara", "Ankara", "up")] }],
+    "GET devices": [200, { source, total: 120, items: [device] }],
+    "GET sites/konya": [200, { source, site: site("konya", "Konya", "down") }],
+    "GET devices/p1": [200, { source, device, history: [{ time: "2026-12-28T09:00:00Z", connected: false }] }],
+    ...answers,
+  };
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    const call = `${init.method} ${url.replace("/api/v1/", "")}`;
+    calls.push(call);
+    const answer = all[call.split("?")[0] ?? ""] ?? [404, { error: { code: "not_found" } }];
+    if (answer === "offline") throw new TypeError("no network");
+    return new Response(answer[0] === 204 ? null : JSON.stringify(answer[1]), { status: answer[0] });
+  });
+  return { calls, all };
+}
+
+function open(path = "/", language = "tr") {
+  localStorage.setItem("language", language);
+  history.replaceState(null, "", path);
+  render(
+    <I18nProvider>
+      <SessionProvider>
+        <App />
+      </SessionProvider>
+    </I18nProvider>,
+  );
+  return userEvent.setup();
+}
+
+const loggedOut: Answer = [401, { error: { code: "not_logged_in" } }];
+
+describe("login", () => {
+  it("shows why a login failed and lets the right one in", async () => {
+    const { all } = server({ "GET me": loggedOut, "POST login": [401, { error: { code: "login_failed" } }] });
+    const user = open();
+    await user.type(await screen.findByLabelText("Kullanıcı adı"), "ayse");
+    await user.type(screen.getByLabelText("Parola"), "wrong{Enter}");
+    expect((await screen.findByRole("alert")).textContent).toBe("Kullanıcı adı veya parola yanlış.");
+    expect(screen.getByLabelText<HTMLInputElement>("Parola").value).toBe("");
+    all["POST login"] = [200, me];
+    await user.type(screen.getByLabelText("Parola"), "right{Enter}");
+    expect(await screen.findByRole("heading", { name: "Genel bakış" })).toBeTruthy();
+  });
+
+  it("goes back to the login when the session ends", async () => {
+    server({ "GET status": loggedOut });
+    open();
+    expect(await screen.findByText(/Oturumunuz sona erdi/)).toBeTruthy();
+  });
+
+  it("logs out", async () => {
+    server({ "POST logout": [204, null] });
+    const user = open();
+    await user.click(await screen.findByText("ayse"));
+    await user.click(screen.getByRole("button", { name: "Çıkış yap" }));
+    expect(await screen.findByLabelText("Parola")).toBeTruthy();
+  });
+
+  it("tells when peergate is away, and tries again", async () => {
+    const { all } = server({ "GET me": "offline" });
+    const user = open();
+    expect(await screen.findByText(/peergate'e ulaşılamıyor/)).toBeTruthy();
+    all["GET me"] = [200, me];
+    await user.click(screen.getByRole("button", { name: "Yeniden dene" }));
+    expect(await screen.findByRole("heading", { name: "Genel bakış" })).toBeTruthy();
+  });
+});
+
+describe("languages", () => {
+  it("changes and keeps the language", async () => {
+    server({});
+    const user = open();
+    await user.click(await screen.findByText("ayse"));
+    await user.selectOptions(screen.getByLabelText("Dil"), "en");
+    expect(screen.getByRole("heading", { name: "Overview" })).toBeTruthy();
+    expect(document.documentElement.lang).toBe("en");
+    expect(localStorage.getItem("language")).toBe("en");
+  });
+});
+
+describe("pages", () => {
+  it("shows the sites that need attention first", async () => {
+    server({});
+    open();
+    const table = await screen.findByRole("table", { name: "Dikkat isteyen sahalar" });
+    expect(within(table).getByText("Konya")).toBeTruthy();
+    expect(within(table).queryByText("Ankara")).toBeNull();
+    expect(screen.getByText("Dikkat isteyen 1 saha var.")).toBeTruthy();
+  });
+
+  it("warns about old data", async () => {
+    server({ "GET status": [200, { source: { ...source, problem: "unreachable" }, devices: { total: 0, connected: 0 }, sites: { up: 1, degraded: 0, down: 0, empty: 0 } }] });
+    open();
+    expect((await screen.findByRole("alert")).textContent).toMatch(/NetBird sunucusuna ulaşılamıyor.*eski/);
+  });
+
+  it("keeps filter, order and page in the address and asks the API for them", async () => {
+    const { calls } = server({});
+    const user = open("/devices?offset=50");
+    await screen.findByText("51–100 / 120");
+    await user.click(screen.getByRole("button", { name: "Sonraki" }));
+    expect(location.search).toBe("?offset=100");
+    await user.selectOptions(screen.getByLabelText("Durum"), "false");
+    expect(location.search).toBe("?connected=false");
+    await user.click(screen.getByRole("button", { name: "Cihaz" }));
+    expect(location.search).toBe("?connected=false&sort=-name");
+    await user.type(screen.getByRole("searchbox"), "gw");
+    await waitFor(() => expect(calls.at(-1)).toBe("GET devices?limit=50&connected=false&q=gw&sort=-name"));
+    expect(screen.getByRole("columnheader", { name: /Cihaz/ }).getAttribute("aria-sort")).toBe("descending");
+  });
+
+  it("leads from a site to its gateway", async () => {
+    server({});
+    const user = open("/sites/konya", "en");
+    expect(await screen.findByText("10.200.1.11")).toBeTruthy();
+    await user.click(screen.getByRole("link", { name: "gw-konya" }));
+    expect(location.pathname).toBe("/devices/p1");
+    expect(await screen.findByText("Connection history")).toBeTruthy();
+    expect(screen.getByText("Lost")).toBeTruthy();
+  });
+
+  it("knows what does not exist", async () => {
+    server({});
+    open("/devices/none");
+    expect((await screen.findByRole("alert")).textContent).toMatch(/bulunamadı/);
+  });
+
+  it.each(["/nothing", "/sites/a/b"])("has no page %s", async (path) => {
+    server({});
+    open(path);
+    expect(await screen.findByText("Böyle bir sayfa yok.")).toBeTruthy();
+  });
+
+  it("survives a mistyped address", async () => {
+    server({});
+    open("/sites/%E0%A4%A");
+    expect(await screen.findByRole("alert")).toBeTruthy();
+  });
+});

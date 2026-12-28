@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Runs peergate serve against the lab: login, devices, and a gateway that goes
-# away and comes back. Needs the lab
-# (scripts/lab.sh up) and the sites of scripts/plan-test.sh. The database stays in
+# away and comes back, seen by the API and in a browser. Needs the lab
+# (scripts/lab.sh up), the sites of scripts/plan-test.sh and a built console; the
+# browser is Chrome, or the one in CHROMIUM. The database stays in
 # data/serve-test. Command output: /tmp/serve-test.log.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -10,6 +11,7 @@ log=/tmp/serve-test.log
 lab=data/lab/lab.env
 work=$PWD/data/serve-test
 site=konya
+[ -n "${CHROMIUM:-}" ] || [ ! -x /opt/pw-browsers/chromium ] || export CHROMIUM=/opt/pw-browsers/chromium
 console=http://127.0.0.1:18480
 die() {
   echo "serve-test: FAILED: $*" >&2
@@ -25,6 +27,7 @@ grep -qs '^LAB_SETUP_KEY=' "$lab" || die "the lab is not up"
 API_TOKEN=$LAB_API_TOKEN
 nb=$LAB_API_URL/api
 
+[ -d internal/web/dist/assets ] && [ -d web/node_modules ] || die "build the console first: cd web && npm ci && npm run build"
 
 mkdir -p "$work"
 db=$work/$(date +%s).db
@@ -49,7 +52,7 @@ api PUT "$nb/groups/$(jq -r .id <<<"$group")" "$(jq -c --arg b "$b" '{name, peer
 "$work/peergate" serve --db "$db" --listen "${console#http://}" --netbird-url "$LAB_API_URL" --netbird-token "$work/token" --interval 1s >>"$log" 2>&1 &
 server=$!
 cleanup() {
-  kill "$server" 2>>"$log" || true
+  kill "$server" ${browser:-} 2>>"$log" || true
   dc start client-b >>"$log" 2>&1 || true
 }
 trap cleanup EXIT
@@ -64,13 +67,22 @@ connected() { ask "devices?q=lab-client-b" | jq -e --argjson c "$1" '.items[0].c
 
 wait_for 10 netbird-server "client-b to be shown as connected" connected true
 ask status | jq -e '.source.problem == "" and .devices.connected >= 2' >>"$log" || die "status"
+seen=$work/seen
+: >"$seen"
+sees() { [ "$(tail -n 1 "$seen")" = "$1" ]; }
+(cd web && exec node e2e/watch-site.mjs "http://localhost:${console##*:}" ayse "$site" Up Unreachable Up <<<"$password") >"$seen" 2>>"$log" &
+browser=$!
+wait_for 30 netbird-server "the browser to show the site as up" sees Up
 dc stop client-b >>"$log" 2>&1
 wait_for 30 netbird-server "client-b to be shown as offline" connected false
+wait_for 30 netbird-server "the browser to show the site as unreachable" sees Unreachable
 dc start client-b >>"$log" 2>&1
 wait_for 60 netbird-server "client-b to be shown as connected again" connected true
 id=$(ask "devices?q=lab-client-b" | jq -r '.items[0].id')
 ask "devices/$id" | jq -e '[.history[].connected] == [true, false, true]' >>"$log" || die "history"
 ask audit | jq -e 'any(.entries[]; .action == "user.add") and any(.entries[]; .action == "login")' >>"$log" || die "audit log"
+wait "$browser" || die "the browser"
+browser=
 
 kill "$server"
 wait "$server" || die "peergate did not end cleanly"

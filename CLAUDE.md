@@ -46,6 +46,7 @@ product. Details: docs/PROJECT.md (never read end to end, see below).
 - go vet -tags install ./... ; scripts/install-test.sh  (clean install of a rendered deployment, about 1 minute; log in /tmp/install-test.log)
 - scripts/failover-test.sh  (primary and standby on one machine, about 1 minute; log in /tmp/failover-test.log)
 - scripts/plan-test.sh ; scripts/same-lan-test.sh ; scripts/serve-test.sh  (need the lab; about 10 seconds each; logs in /tmp/<name>-test.log)
+- cd web && npm run check && npm test && npm run build  (console; the build goes into internal/web/dist, which is not committed)
 - scripts/outage-test.sh stop|silent|always [minutes]  (measures an outage, not in CI)
 - python3 scripts/progress.py  (progress summary; raw data for reports)
 

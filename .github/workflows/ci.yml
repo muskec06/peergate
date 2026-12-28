@@ -23,6 +23,30 @@ jobs:
           if [ -n "$out" ]; then echo "not gofmt-clean:"; echo "$out"; exit 1; fi
       - run: go test ./...
 
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: npm ci
+        working-directory: web
+      - run: npm run check
+        working-directory: web
+      - run: npm test
+        working-directory: web
+      - run: npm run build
+        working-directory: web
+      - name: the console is in the binary
+        run: go test ./internal/web
+
   lab:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -35,6 +59,13 @@ jobs:
       - run: go test -tags lab ./...
       - run: scripts/same-lan-test.sh
       - run: scripts/plan-test.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci && npm run build
+        working-directory: web
       - run: scripts/serve-test.sh
       - name: lab logs
         if: failure()

@@ -18,6 +18,7 @@ import (
 	"github.com/muskec06/peergate/internal/inventory"
 	"github.com/muskec06/peergate/internal/store"
 	"github.com/muskec06/peergate/internal/version"
+	"github.com/muskec06/peergate/internal/web"
 )
 
 // Codes of errors. The console translates them; the message is for developers.
@@ -60,6 +61,7 @@ func New(s *store.Store, netbird *inventory.Syncer, log *slog.Logger) *Server {
 	mux.HandleFunc("GET /api/v1/devices/{id}", srv.as(store.Viewer, srv.device))
 	mux.HandleFunc("GET /api/v1/sites", srv.as(store.Viewer, srv.sites))
 	mux.HandleFunc("GET /api/v1/sites/{id}", srv.as(store.Viewer, srv.site))
+	mux.Handle("/", web.Handler())
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		srv.fail(w, http.StatusNotFound, codeNotFound, "there is nothing here")
 	})
