@@ -32,6 +32,14 @@ HOST_IP=169.254.77.1 NS_IP=169.254.77.2 LINK=169.254.77.0/30
 
 say() { echo "peergate-gateway: $*"; }
 die() { echo "peergate-gateway: $*" >&2; exit 1; }
+# leave cleans up, also after Ctrl-C: some shells do not run the trap EXIT then.
+tmp='' keyfile=''
+leave() {
+  [ -z "$tmp" ] || rm -rf "$tmp"
+  [ -z "$keyfile" ] || rm -f "$keyfile"
+  [ ! -t 0 ] || stty echo
+}
+trap 'leave; exit 130' INT TERM HUP
 has() { command -v "$1" >/dev/null 2>&1; }
 virtuals() { echo "$LANS" | awk '$2 != "" && $2 != "-" {print $1, $2}'; }
 
@@ -178,6 +186,7 @@ install_netbird() {
       die "NetBird $(netbird_version) is there, but $NETBIRD is needed; update or remove it first"
     fi
     tmp=$(mktemp -d)
+    trap leave EXIT
     file=${NETBIRD_TARBALL:-$tmp/netbird.tar.gz}
     if [ -z "${NETBIRD_TARBALL:-}" ]; then
       say "downloading NetBird $NETBIRD"
@@ -192,7 +201,6 @@ install_netbird() {
     chown 0:0 /usr/local/bin/netbird.new
     chmod 755 /usr/local/bin/netbird.new
     mv /usr/local/bin/netbird.new /usr/local/bin/netbird
-    rm -rf "$tmp"
     netbird service stop >/dev/null 2>&1 || true
   fi
   if ! netbird service status >/dev/null 2>&1; then
@@ -226,7 +234,7 @@ enroll() {
   [ -n "${key:-}" ] || die "no setup key; make one with: peergate key gateway $SITE"
   # In a file, because others can see command lines.
   keyfile=$(mktemp)
-  trap 'rm -f "$keyfile"' EXIT
+  trap leave EXIT
   printf '%s' "$key" >"$keyfile"
   netbird up --management-url "$URL" --setup-key-file "$keyfile" || die "NetBird did not accept this machine"
 }

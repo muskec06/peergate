@@ -24,12 +24,13 @@ wait_for() {
 }
 
 # NetBird connects peers lazily: they stay idle until there is traffic, so send some first.
+# The peer is the other client of the test; scripts/enroll-test.sh adds more to the lab.
 client_connected() {
-  local ip
-  ip=$(dc exec -T "$1" netbird status --json 2>>"$log" | jq -r '.peers.details[0].netbirdIp // empty')
+  local peer='[.peers.details[] | select(.fqdn | startswith("gateway-") or startswith("notebook-") | not)][0]' ip
+  ip=$(dc exec -T "$1" netbird status --json 2>>"$log" | jq -r "$peer.netbirdIp // empty")
   [ -n "$ip" ] || return 1
   dc exec -T "$1" ping -c 1 -W 2 "$ip" >>"$log" 2>&1 || return 1
-  [ "$(dc exec -T "$1" netbird status --json 2>>"$log" | jq -r '.peers.connected')" = 1 ]
+  [ "$(dc exec -T "$1" netbird status --json 2>>"$log" | jq -r "$peer.status")" = Connected ]
 }
 
 # bootstrap BASE_URL: first admin, API token and setup key, without a browser.

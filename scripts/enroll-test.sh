@@ -169,4 +169,6 @@ wait_for 30 client-a "both sites to be shown as running" up
 for s in "${secrets[@]}"; do
   ! grep -rqaF -- "$s" "$log" "$work/peergate.db"* || die "a key is in the log or in the database"
 done
+dc start client-b >>"$log" 2>&1
+wait_for 60 client-a "client-a to reach client-b again" client_connected client-a
 echo "enroll-test: passed in ${SECONDS}s"

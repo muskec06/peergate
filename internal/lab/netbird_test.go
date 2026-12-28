@@ -66,11 +66,12 @@ func TestListPeers(t *testing.T) {
 	c, _ := labClient(t)
 	peers, err := c.ListPeers(t.Context())
 	check(t, "list peers", err)
+	// Others may be there from scripts/enroll-test.sh.
 	names := map[string]bool{}
 	for _, p := range peers {
 		names[p.Name] = p.Connected && p.IP != "" && !p.LastSeen.IsZero()
 	}
-	if len(peers) != 2 || !names["lab-client-a"] || !names["lab-client-b"] {
+	if !names["lab-client-a"] || !names["lab-client-b"] {
 		t.Fatalf("want two connected lab clients, got %+v", peers)
 	}
 	// An update built from the current peer must keep it as it is.
