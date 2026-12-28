@@ -4,8 +4,8 @@ Each session does the first "pending" or "partial" step in the table below.
 Rules: CLAUDE.md -> "Session routine". When a phase ends, its gate step puts
 the next phase's table here.
 
-**Next step:** phase-2/02-restore
-**Report counter:** 1/4 completed steps (interim report at 4; phase report at phase end)
+**Next step:** phase-2/03-standby-relay
+**Report counter:** 2/4 completed steps (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-28-phase-1-phase-end.md
 **Completed phases:** 0, 1
 
@@ -28,7 +28,7 @@ the next phase's table here.
 | Step | Status | Commit |
 | --- | --- | --- |
 | [01-backup](steps/phase-2/01-backup.md) | done | 2ec0e39 |
-| [02-restore](steps/phase-2/02-restore.md) | pending | |
+| [02-restore](steps/phase-2/02-restore.md) | done | ed18715 |
 | [03-standby-relay](steps/phase-2/03-standby-relay.md) | pending | |
 | [04-failover](steps/phase-2/04-failover.md) | pending | |
 | [05-tunnel-survival](steps/phase-2/05-tunnel-survival.md) | pending | |
@@ -37,6 +37,13 @@ the next phase's table here.
 ## Handover notes (last 3)
 
 Older notes: docs/history/phase-0.md, docs/history/phase-1.md
+
+### phase-2/02-restore — done (ed18715)
+- What exists: internal/backup/restore.go (`Restore`, `Verify`, `RestoreOptions`), internal/cli/restore.go, `deploy.RequiredFiles`, `deploy.WriteFile`, `deploy.Images`; restore procedure in docs/deploy/backup.md; install-test.sh destroys the server, restores it and sees both clients return with the same IDs and addresses.
+- Next step will use: `Verify` needs the private key, which the standby does not have; there only name, age and size of a copy can be checked. Step 04 can use the parts of `Restore` that load data into an existing directory.
+- Run: `scripts/install-test.sh` (about 80 seconds)
+- Decision: D-022.
+- Open/problem: the private key is off the servers (D-020), so a failover needs a human who brings it; step 04 has to plan for that. install-test.sh publishes its ports on the Docker bridge address only (deploy/install-test/ports.yml).
 
 ### phase-2/01-backup — done (2ec0e39)
 - What exists: internal/backup (`Run(ctx, Options)`, `Read(path, key, visit)`, `NewKey`, `LoadKey`, `LoadState`, retention), internal/cli/backup.go (`backup`, `backup keygen`, shared `parseFlags`), `deploy.Files(dir)`; docs/deploy/backup.md; install-test.sh backs up the running server and checks the file.
@@ -50,7 +57,7 @@ Older notes: docs/history/phase-0.md, docs/history/phase-1.md
 - Next step will use: `deploy.Load(dir)`, `deploy.SecretsName`, the service `postgres` and volume `netbird_data` of the rendered Compose file (project `peergate`), the `commands` map in internal/cli/cli.go; scripts/install-test.sh as the place for an end-to-end check.
 - Run: `scripts/install-test.sh`
 - Decision: none.
-- Open/problem: Actions run 52280201014 failed because something on the runner listened on 443/tcp in two jobs; the runs before and after it passed with the same image. Cause unknown; CI now prints the listening programs on failure, so look there first if it returns. The gate run found a race in install-test.sh (after a restart, peers reach each other before management lists them as connected); the script now waits for both. Code that calls Docker Compose must take the project name as an option, because the tests run under other project names than `peergate`.
+- Open/problem: Actions failed at random because some GitHub runners run their own `outbound-proxy` on 127.0.0.2:443; solved in phase-2/02. The gate run found a race in install-test.sh (after a restart, peers reach each other before management lists them as connected); the script now waits for both. Code that calls Docker Compose must take the project name as an option, because the tests run under other project names than `peergate`.
 
 ## Tried and rejected
 - (nothing yet)
