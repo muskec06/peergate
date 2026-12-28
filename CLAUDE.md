@@ -127,4 +127,4 @@ If context is running out or a problem cannot be solved, before stopping:
 - Messages to the user are Turkish.
 
 ## Current phase
-Phase 3 — Network plan.
+Phase 4 — API and read-only console.
