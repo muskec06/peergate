@@ -49,7 +49,8 @@ Sunucuda root olarak:
    peergate setup --url https://netbird.example.com --email siz@example.com --name "Adınız"
    ```
 7. Güvenlik duvarını herkese açın: 80/tcp, 443/tcp, 3478/udp. SSH yalnızca size.
-8. `https://netbird.example.com` adresinde oturum açın.
+8. `https://netbird.example.com` adresinde oturum açın. NetBird ilk girişte kendi cihaz ve
+   kurallarını ekleyecek bir tanıtım önerir: "Skip to Dashboard" seçin.
 
 ## 3. Yedek
 1. Sunucuda değil, kendi bilgisayarınızda:
@@ -91,7 +92,7 @@ Sunucuda root olarak:
 2. Dizüstü bilgisayarınız: aynı sayfa, "The device of a person".
 3. Bilgisayardan sahadaki bir cihazı, örneğin web sayfasını, plandaki adresiyle açın.
    **Ulaşıldıysa ağ çalışıyor.**
-4. Panelde Access Control: "Default" politikasını kapatın. Ulaşılması gerekenleri ve
+4. Panelde Access Control, Policies: "Default" politikasını kapatın. Ulaşılması gerekenleri ve
    ulaşılmaması gerekenleri yeniden deneyin.
 
 ## 6. Konsol ve uyarılar

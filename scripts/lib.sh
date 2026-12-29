@@ -56,7 +56,7 @@ new_setup_key() {
 
 # A CA that exists for one test run only, in $work.
 make_ca() {
-  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 90 -subj "/CN=peergate test CA" \
+  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 90 -subj "/CN=peergate test CA" -addext keyUsage=critical,keyCertSign,cRLSign \
     -keyout "$work/ca.key" -out "$work/ca.pem" >>"$log" 2>&1 || die "could not create the test CA"
 }
 

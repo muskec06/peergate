@@ -1,4 +1,4 @@
-# 01 — Primary server
+# 01b — Primary server
 
 **Goal:** NetBird runs on a real server under its real name.
 
@@ -11,7 +11,7 @@ tokens, address, SSH keys, places for the backup key). Names and addresses stay 
 - Decide who types: the owner with docs/guide.md, or this session over SSH. No secret goes into the chat.
 - DNS records, all "DNS only", TTL 1 minute; `check host` and the checklist in docs/deploy/hardening.md, firewall of the provider included.
 - Parts 1 to 3 of docs/guide.md, with `--relays` from the start: both relay names, the second one unused until step 02.
-- First tries of what no test could cover: the certificate over Cloudflare, the dashboard with its menu names, the timers after a reboot, downloads from GitHub.
+- scripts/server-test.sh (01a) did all this with a played Cloudflare and Let's Encrypt. New here: their real rules (rights of the token, limits), the firewall of the provider, SSH, a kernel of its own, devices over the internet.
 - First backup, the key in two places off the server, `backup verify` on the owner's computer.
 - Correct the documents wherever reality differs.
 

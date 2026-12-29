@@ -1,0 +1,56 @@
+# For scripts/server-test.sh: a bare server, two devices, and a small internet with
+# nothing real in it. The network has no way out, so 1.1.1.1 is ours here.
+x-device: &device
+  image: netbirdio/netbird:${NETBIRD_VERSION}
+  profiles: [devices]
+  cap_add: [NET_ADMIN]
+  devices: ["/dev/net/tun:/dev/net/tun"]
+  environment:
+    NB_MANAGEMENT_URL: https://netbird.pilot.test
+    NB_SETUP_KEY: ${SETUP_KEY:-}
+    NB_WG_KERNEL_DISABLED: "true"
+    SSL_CERT_FILE: /work/trust.pem
+
+services:
+  internet:
+    image: python:3.13-alpine
+    command: [python3, -u, /internet.py, pilot.test, "${DNS_TOKEN}", netbird.pilot.test=1.2.0.10, relay1.pilot.test=1.2.0.10,
+      relay2.pilot.test=1.2.0.20, pebble=1.2.0.2, api.cloudflare.com=1.1.1.1, acme-v02.api.letsencrypt.org=1.1.1.1]
+    volumes: ["./internet.py:/internet.py:ro", "${TEST_WORK}:/work:ro"]
+    # The second address of the name server.
+    entrypoint: [sh, -c, 'ip addr add 1.0.0.1/8 dev eth0; exec "$$@"', --]
+    cap_add: [NET_ADMIN]
+    networks: {default: {ipv4_address: 1.1.1.1}}
+
+  pebble:
+    image: ghcr.io/letsencrypt/pebble:2.8.0
+    command: [-config, /work/pebble.json, -dnsserver, "1.1.1.1:53"]
+    environment: {PEBBLE_VA_NOSLEEP: 1}
+    volumes: ["${TEST_WORK}:/work:ro"]
+    networks: {default: {ipv4_address: 1.2.0.2}}
+
+  server:
+    build: {context: ., dockerfile: server.Dockerfile, network: "${TEST_BUILD_NETWORK:-default}"}
+    image: peergate-test-server
+    hostname: server
+    privileged: true
+    cgroup: private
+    tmpfs: [/run, /run/lock]
+    volumes: ["${TEST_WORK}:/work", "${TEST_WORK}/resolv-server.conf:/etc/resolv.conf", /var/lib/docker, /var/lib/containerd]
+    networks: {default: {ipv4_address: 1.2.0.10}}
+
+  device-a:
+    <<: *device
+    hostname: device-a
+    # Its own file, because NetBird writes to it.
+    volumes: ["${TEST_WORK}:/work:ro", "${TEST_WORK}/resolv-a.conf:/etc/resolv.conf"]
+  device-b:
+    <<: *device
+    hostname: device-b
+    # Its own file, because NetBird writes to it.
+    volumes: ["${TEST_WORK}:/work:ro", "${TEST_WORK}/resolv-b.conf:/etc/resolv.conf"]
+
+# Made by the script, and the same for all runs: what is left of an earlier run would
+# otherwise hold the addresses.
+networks:
+  default: {external: true, name: peergate-server-test}

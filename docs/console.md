@@ -6,7 +6,7 @@ connected, since when. It only reads from NetBird, unless you allow actions.
 ## Set up
 On the active server, as root:
 
-1. In the NetBird dashboard, create a service user with the role **Auditor** and
+1. In the NetBird dashboard (Users, Service Users), create a service user with the role **Auditor** and
    an access token for it. The role reads everything and changes nothing.
 2. Store the token: `umask 077; mkdir -p /etc/peergate /var/lib/peergate; cat > /etc/peergate/netbird-token`,
    paste it, Enter, Ctrl-D. peergate refuses a file that others can read.

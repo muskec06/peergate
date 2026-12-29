@@ -49,7 +49,8 @@ As root on the server:
    peergate setup --url https://netbird.example.com --email you@example.com --name "Your Name"
    ```
 7. Open the firewall for everybody: 80/tcp, 443/tcp, 3478/udp. SSH only for you.
-8. Log in at `https://netbird.example.com`.
+8. Log in at `https://netbird.example.com`. The first time NetBird offers a tour that would
+   add devices and rules of its own: choose "Skip to Dashboard".
 
 ## 3. Backup
 1. On your computer, not on the server:
@@ -91,7 +92,7 @@ As root on the server:
 2. Your notebook: the same page, "The device of a person".
 3. From the notebook open a device in the site, for example its web page, by the address
    in the plan. **It is reached: the network works.**
-4. In the dashboard, Access Control: disable the policy "Default". Try again what must be
+4. In the dashboard, Access Control, Policies: disable the policy "Default". Try again what must be
    reached, and also what must not.
 
 ## 6. The console and alerts
