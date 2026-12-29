@@ -32,7 +32,7 @@ For comparison, from `scripts/rollout-test.sh` with official clients on one mach
 | `plan apply`, both runs together | | 2 s | 3 s |
 | New devices connected, after the last key | 2 s | 4 s | 6 s |
 
-With 125 devices the whole server used 6 % of a processor and 0.8 GB of memory.
+With 125 devices the whole server used 6 to 8 % of a processor and 0.5 to 0.8 GB of memory.
 
 ## Taking a group back
 The groups before go on meanwhile.

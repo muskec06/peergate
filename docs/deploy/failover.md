@@ -41,7 +41,7 @@ loses every change since the newest backup.
 6. Start the console here, it was lost with the primary, and the alerts with it:
    `systemctl enable --now peergate-serve`
 7. Tell the people who enrolled a device or changed a policy after the backup. Delete
-   devices again that were deleted after it: the backup allows them once more.
+   devices again that were deleted after it: NetBird knows them once more.
 
 If something answers like NetBird but with an invalid certificate, neither server
 starts: renew that certificate or stop NetBird there.

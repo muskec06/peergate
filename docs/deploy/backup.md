@@ -98,7 +98,8 @@ Needed: a host that passes `peergate check host`, the backup and the private key
 
 What was changed after the backup is lost: devices enrolled since then must enroll
 again, and policies changed since then must be changed again. **Devices deleted since then,
-for example stolen ones, are allowed again: delete them once more, at once.**
+for example stolen ones, are known to NetBird again: delete them once more, at once.**
+In the test such a device did not connect by itself, but do not rely on that.
 
 If there is a deployment already, the restore refuses and says what it found. With
 `--replace <domain of that deployment>` it first proves in a temporary container

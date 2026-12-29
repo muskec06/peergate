@@ -2,6 +2,15 @@
 
 ## Handover notes
 
+### phase-8/03a-rehearsal — done (3dc2fe7)
+- What exists: scripts/site-test.sh (CI job `site`), deploy/server-test/lan.sh and new machines (site and home behind routers), GitHub played in internet.py; console, mail and SSH helpers moved from standby-test.sh to server-lib.sh. 8/03 is split: 03a this, 03b the real site.
+- Repaired: a site whose line or power fails stayed "connected" in NetBird for 16 minutes (970 s measured, now 116 s; about 5 minutes if NetBird has nothing to send), so console and alerts were silent: `tcp_retries2` 8 for Traefik.
+- Corrected documents: a LAN common at homes needs a `virtual` range, otherwise a notebook reaches the device at home; how long an outage takes to be seen.
+- Next step will use: docs/pilot.md. **01b, 02b and 03b touch real machines: begin only with the owner's approval in that session.**
+- Run: `scripts/site-test.sh` (185 s; removes nothing; not at the same time as server-test.sh and standby-test.sh)
+- Decision: D-049.
+- Open/problem: not covered: Windows, macOS, phones, kernel WireGuard. The repository is still public. Each run of the server tests leaves about 1.5 GB in stopped containers.
+
 ### phase-8/02a-rehearsal — done (5455dac)
 - What exists: scripts/standby-test.sh (CI job `standby`), scripts/server-lib.sh (shared with server-test.sh), deploy/server-test/mail.py, web/e2e/standby.mjs. 8/02 is split: 02a this, 02b the real server.
 - Repaired: `check host` could never see the certificate for the domain on the standby (now read from Traefik's store, `hostcheck.storedCert`); a dead relay on the standby was not noticed (new problem `standby_relay_down`, `readiness.relayAt`).
