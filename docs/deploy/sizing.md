@@ -92,6 +92,7 @@ iperf3 -c <address> -R                   # from the site
 netbird down; netbird up --force-relay   # the same once more over the relay
 netbird down; netbird up --force-relay=false
 ```
+If iperf3 says "Connection refused" or "reset" on a line with losses, wait a moment and repeat.
 Do each three times, at different hours. The devices choose the relay that answers first; to
 measure the other one, stop the first for these minutes (`docker compose stop relay` in
 `/opt/peergate`, then `start`): connections over it break for some seconds.

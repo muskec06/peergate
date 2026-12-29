@@ -52,14 +52,22 @@ bytes() { dc exec -T "$1" sh -c "cat /sys/class/net/$2/statistics/rx_bytes /sys/
 connection() { dc exec -T phone netbird status --json | jq -r '.peers.details[] | select(.fqdn | startswith("gateway")) | .connectionType'; }
 is_connection() { reaches phone "$site"; [ "$(connection)" = "$1" ]; }
 speed() { # speed [-R]: Mbit/s from the phone to the site, or back
-  dc exec -T meter iperf3 -c "$site" -t "$seconds" -J "$@" >"$work/iperf.json" 2>>"$log" || die "iperf3: $(jq -r .error "$work/iperf.json")"
-  jq -r '.end.sum_received.bits_per_second / 1e6 | . * 10 | round / 10' "$work/iperf.json"
+  # On a line with losses the iperf3 server sometimes refuses a test, because it has not
+  # finished the one before. iperf3 then ends with 0 and says it only in its output.
+  for _ in 1 2 3; do
+    dc exec -T meter iperf3 -c "$site" -t "$seconds" -J "$@" >"$work/iperf.json" 2>>"$log" || true
+    ! jq -er '.end.sum_received.bits_per_second / 1e6 | . * 10 | round / 10' "$work/iperf.json" 2>>"$log" || return 0
+    echo "iperf3: $(jq -r .error "$work/iperf.json")" >>"$log"
+    sleep 2
+  done
+  die "iperf3 failed three times: $(jq -r .error "$work/iperf.json")"
 }
 slow=()
 measure() { # measure NAME [LEAST]
   local rtt to from
   rtt=$(dc exec -T meter ping -c 10 -i 0.2 -q "$site" | tee -a "$log" | sed -n 's|^rtt.* = [^/]*/\([0-9]*\)[^/]*/.*|\1|p')
-  to=$(speed) from=$(speed -R)
+  to=$(speed)
+  from=$(speed -R)
   printf '| %s | %s | %s | %s |\n' "$1" "$rtt" "$to" "$from" >>"$work/table.md"
   # What is too little even for a busy test machine and for losses at the wrong moment.
   awk -v t="$to" -v f="$from" -v least="${2:-1}" 'BEGIN {exit !(t >= least && f >= least)}' || slow+=("$1")
