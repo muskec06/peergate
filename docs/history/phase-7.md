@@ -12,6 +12,13 @@
 
 ## Handover notes
 
+### phase-7/05-gate — done (1a9382d)
+- What exists: docs/steps/phase-8/ (six steps; each names what the owner approves, provides, and the way back), the phase-end report.
+- All tests passed on this machine.
+- Next step will use: docs/pilot.md and docs/guide.md. **8/01 touches a real server: begin only with the owner's approval in that session.**
+- Decision: stay on NetBird 0.86.0; 0.86.1 only changes the build of a client package.
+- Open/problem: the repository is public although the licence is proprietary. Solved after the gate with the owner's go-ahead: `remove` of the gateway script works on Debian and Alpine, also without the server (18 s); it is now part of scripts/enroll-test.sh.
+
 ### phase-7/04-load-test — done (f4beb75)
 - What exists: scripts/load-test.sh (deploy/load-test/, internal/api/load_test.go with tag `load`, web/e2e/load-time.mjs), docs/deploy/sizing.md; `write_tofu` moved to scripts/lib.sh.
 - Measured on one processor: 1000 devices (500 real clients) back 5 s after a restart with 2.6 s of processor time and 290 MB; peergate reads all in 1.3 s, answers in 6 ms, 118 MB after 90 days. Nothing had to be made faster.
