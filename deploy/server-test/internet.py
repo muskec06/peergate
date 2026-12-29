@@ -1,6 +1,9 @@
 """The part of the internet that a new server needs, for scripts/server-test.sh:
 
-- the name servers 1.1.1.1 and 1.0.0.1, which also answer for the zone itself
+- the name servers 1.1.1.1 and 1.0.0.1, which also answer for the zone itself; a person
+  changes a record by writing {"name": "address"} to /work/dns.json
+- 1.1.1.2, the name server of a careless provider: it keeps an answer for 90 seconds,
+  although the record says 60
 - the API of Cloudflare, as far as Traefik uses it: it sets TXT records in that zone
 - Let's Encrypt: its directory under the real address, passed on to Pebble, the test
   server of Let's Encrypt itself
@@ -18,6 +21,7 @@ import ssl
 import struct
 import sys
 import threading
+import time
 
 zone, tokens = sys.argv[1], sys.argv[2].split(",")
 hosts = dict(a.split("=") for a in sys.argv[3:])
@@ -32,7 +36,26 @@ def name(text):
 
 
 def record(owner, kind, data):
-    return name(owner) + struct.pack("!HHIH", kind, 1, 1, len(data)) + data
+    return name(owner) + struct.pack("!HHIH", kind, 1, 60 if kind == A else 1, len(data)) + data
+
+
+def address(host):
+    try:
+        with open("/work/dns.json") as f:
+            return json.load(f).get(host, hosts[host])
+    except (OSError, ValueError):
+        return hosts[host]
+
+
+kept = {}  # question: (time, answer) of 1.1.1.2
+
+
+def careless(query):
+    at, out = kept.get(query[2:], (0, b""))
+    if time.monotonic() - at > 90:
+        out = answer(query)
+        kept[query[2:]] = time.monotonic(), out
+    return query[:2] + out[2:]
 
 
 def answer(query):
@@ -46,7 +69,7 @@ def answer(query):
     soa = record(zone, SOA, name("ns." + zone) + name("admin." + zone) + struct.pack("!5I", 1, 60, 60, 60, 1))
     out = []
     if kind == A and host in hosts:
-        out = [record(host, A, bytes(map(int, hosts[host].split("."))))]
+        out = [record(host, A, bytes(map(int, address(host).split("."))))]
     elif kind == TXT:
         out = [record(host, TXT, bytes([len(c)]) + c.encode()) for n, c in list(texts.values()) if n == host]
     elif kind == NS and host == zone:
@@ -63,7 +86,8 @@ def answer(query):
 class UDP(socketserver.BaseRequestHandler):
     def handle(self):
         data, sock = self.request
-        sock.sendto(answer(data), self.client_address)
+        reply = careless if self.server.server_address[0] == "1.1.1.2" else answer
+        sock.sendto(reply(data), self.client_address)
 
 
 class TCP(socketserver.StreamRequestHandler):
@@ -144,8 +168,8 @@ class Datagrams(socketserver.ThreadingMixIn, socketserver.UDPServer):
     daemon_threads = True
 
 
-for address in "1.1.1.1", "1.0.0.1":  # one socket each, so that answers come from the right one
-    for server in Datagrams((address, 53), UDP), Threads((address, 53), TCP):
+for own in "1.1.1.1", "1.0.0.1", "1.1.1.2":  # one socket each, so that answers come from the right one
+    for server in Datagrams((own, 53), UDP), Threads((own, 53), TCP):
         threading.Thread(target=server.serve_forever, daemon=True).start()
 web = Threads(("1.1.1.1", 443), HTTPS)
 context = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)

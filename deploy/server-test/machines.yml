@@ -39,8 +39,8 @@ services:
       relay2.pilot.test=1.2.0.20, smtp.pilot.test=1.2.0.30, pebble=1.2.0.2, api.cloudflare.com=1.1.1.1, acme-v02.api.letsencrypt.org=1.1.1.1,
       github.com=1.1.1.1, release-assets.githubusercontent.com=1.1.1.1]
     volumes: ["./internet.py:/internet.py:ro", "${TEST_WORK}:/work:ro"]
-    # The second address of the name server.
-    entrypoint: [sh, -c, 'ip addr add 1.0.0.1/8 dev eth0; exec "$$@"', --]
+    # The other addresses of the name servers.
+    entrypoint: [sh, -c, 'ip addr add 1.0.0.1/8 dev eth0; ip addr add 1.1.1.2/8 dev eth0; exec "$$@"', --]
     cap_add: [NET_ADMIN]
     networks: {default: {ipv4_address: 1.1.1.1}}
 
@@ -133,7 +133,8 @@ services:
     image: netbirdio/netbird:${NETBIRD_VERSION}
     hostname: notebook
     entrypoint: [/bin/sh, /lan.sh, client]
-    environment: &client {LAN: 192.168.1.23/24, VIA: 192.168.1.1, NB_WG_KERNEL_DISABLED: "true", SSL_CERT_FILE: /work/trust.pem}
+    environment: &client {LAN: 192.168.1.23/24, VIA: 192.168.1.1, NB_WG_KERNEL_DISABLED: "true", SSL_CERT_FILE: /work/trust.pem,
+      NB_MGMT_CACHE_TTL: "${CACHE_TTL:-}"}
     volumes: ["./lan.sh:/lan.sh:ro", "${TEST_WORK}:/work:ro", "${TEST_WORK}/resolv-a.conf:/etc/resolv.conf"]
     networks: [home]
   phone:

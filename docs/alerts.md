@@ -49,6 +49,6 @@ With a secret, the header `Peergate-Signature: t=<unix time>,v1=<hex>` has the
 HMAC-SHA256 of `<unix time>.<body>`. Compare it, and refuse old times.
 
 ## If peergate itself is gone
-Then nobody sends an alert. Use a service that expects a call at least every few minutes
+This is also so when the active server is lost. Then nobody sends an alert. Use a service that expects a call at least every few minutes
 and complains if it stays away; peergate calls the address in `heartbeat_file` at every
 round, as long as problems can be noted and at least one channel works. That service should not run on the same server.

@@ -26,7 +26,8 @@ while; a restarted device reaches nobody until the server is back.
 2. No SSH: look into the panel of the provider. If the server is back within minutes,
    waiting loses nothing.
 3. It does not come back and there is a standby: [deploy/failover.md](deploy/failover.md).
-   Switch the old server off first. You need the private backup key.
+   Switch the old server off first. You need the private backup key. The devices come back
+   within about 10 minutes after the change of the DNS record.
 4. There is no standby: [deploy/backup.md](deploy/backup.md), "Restoring a server". You
    need a new server, the newest backup and the private backup key.
 

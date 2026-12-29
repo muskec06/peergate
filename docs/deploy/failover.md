@@ -32,10 +32,15 @@ loses every change since the newest backup.
 
 4. Change the DNS record as the command shows it: only the domain, not the relays.
    At Cloudflare: DNS, Records, Edit; "DNS only", TTL 1 minute.
-5. Check: `peergate check host --dir /opt/peergate` and the dashboard. Devices
-   come back by themselves, with their old addresses, once their DNS cache has
-   expired.
-6. Tell the people who enrolled a device or changed a policy after the backup.
+5. Check: `peergate check host --dir /opt/peergate` and the dashboard. Devices come
+   back by themselves, with their old addresses, **within about 10 minutes after the
+   change of the record**. The TTL of 1 minute does not help them: the NetBird client
+   keeps the address of its server for 5 minutes on its own. For a device that cannot
+   wait, start its client again (`netbird down; netbird up`, or off and on in the
+   app), but only now, 2 minutes after the change. A site also needs its gateway back.
+6. Start the console here, it was lost with the primary, and the alerts with it:
+   `systemctl enable --now peergate-serve`
+7. Tell the people who enrolled a device or changed a policy after the backup.
 
 If something answers like NetBird but with an invalid certificate, neither server
 starts: renew that certificate or stop NetBird there.
@@ -43,11 +48,21 @@ starts: renew that certificate or stop NetBird there.
 If the command says that the other server is active although it is off, something
 else answers. Only if you are certain, add `--other-server-is-off`.
 
+## Before it happens
+
+The console and the alerts run on the active server. Nobody is told by them when that
+server is gone: set up the heartbeat ([alerts.md](../alerts.md)). Prepare the console on
+the standby as well, but do not start it there: `/etc/peergate/netbird-token`,
+`alerts.yaml` with its password files, `PEERGATE_SERVE` in `/etc/peergate/options`, and
+the users of the console ([console.md](../console.md)). They are not in the backups.
+
 ## The old primary comes back
 
 Its timer sees that the standby is active and makes it passive; Docker never
 starts NetBird by itself. To be safe, run `peergate stop --dir /opt/peergate` on
 it. It now copies the backups of the active server and can take over in turn.
+Its console starts too and only says that this is not the active server; switch it off:
+`systemctl disable --now peergate-serve`.
 
 If `peergate start` ever reports TWO ACTIVE SERVERS: run `peergate stop` on the
 one the domain does not lead to.
@@ -61,7 +76,7 @@ over.
 2. On A, one last backup, without `--if-active`:
    `peergate backup --dir /opt/peergate --out /var/backups/peergate --recipient age1...`
 3. On B: `peergate backup pull ...` as in its timer.
-4. On B: steps 2 to 5 from above.
+4. On B: steps 2 to 6 from above. On A switch off the console.
 
 To give up before step 4: on A `peergate start --activate --dir /opt/peergate`.
 
@@ -76,4 +91,19 @@ server.
 
 `scripts/failover-test.sh` runs all of this in CI with two servers on one machine
 and prints the times. On 2026-12-28: API after 4 s, devices connected again after
-9 s, on purpose after 15 s. Real servers add the time for the decision and for DNS.
+9 s, on purpose after 15 s. There the devices find the new address at once.
+
+`scripts/drill-test.sh 300s` does it with DNS, a site, a notebook and a phone, each
+behind its own router or name server, all connections relayed. On 2026-12-29, NetBird
+0.86.0, seconds since the power cut or since "peergate stop":
+
+| | Primary lost | On purpose |
+| --- | --- | --- |
+| API answers, DNS record changed | 41 | 21 |
+| Notebook connected | 353 | 22 (client started again) |
+| Phone connected, its name server keeps addresses for 90 s | 366 | 173 |
+| Gateway of the site connected | 468 | 122 |
+| Longest time in which the notebook did not reach the site | 426 | 189 |
+
+A person adds the time to notice and to decide. What a drill with real servers has to
+add: phones in a mobile network, and name servers that keep addresses even longer.

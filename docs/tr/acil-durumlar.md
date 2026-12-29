@@ -29,7 +29,8 @@ kimseye ulaşamaz.
 2. SSH yoksa sağlayıcının paneline bakın. Sunucu birkaç dakikada dönecekse beklemek hiçbir
    şey kaybettirmez.
 3. Dönmüyorsa ve yedek sunucu varsa: [../deploy/failover.md](../deploy/failover.md). Önce
-   eski sunucuyu kapatın. Özel yedek anahtarı gerekir.
+   eski sunucuyu kapatın. Özel yedek anahtarı gerekir. Cihazlar, DNS kaydı değiştikten
+   sonra yaklaşık 10 dakika içinde geri gelir.
 4. Yedek sunucu yoksa: [../deploy/backup.md](../deploy/backup.md), "Restoring a server".
    Yeni bir sunucu, en yeni yedek ve özel yedek anahtarı gerekir.
 

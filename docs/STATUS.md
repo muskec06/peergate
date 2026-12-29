@@ -21,7 +21,7 @@ the next phase's table here.
 | 5 | Enrollment and gateways | 4 | done |
 | 6 | Monitoring and actions | 5 | done |
 | 7 | Release | 7 | done |
-| 8 | Pilot (real infrastructure) | 9 | active |
+| 8 | Pilot (real infrastructure) | 10 | active |
 
 ## Phase 8 — Pilot (real infrastructure)
 
@@ -33,7 +33,8 @@ the next phase's table here.
 | [02b-standby](steps/phase-8/02b-standby.md) | pending | |
 | [03a-rehearsal](steps/phase-8/03a-rehearsal.md) | done | 3dc2fe7 |
 | [03b-first-site](steps/phase-8/03b-first-site.md) | pending | |
-| [04-failover-drill](steps/phase-8/04-failover-drill.md) | pending | |
+| [04a-rehearsal](steps/phase-8/04a-rehearsal.md) | pending | |
+| [04b-failover-drill](steps/phase-8/04b-failover-drill.md) | pending | |
 | [05-mobile-relay](steps/phase-8/05-mobile-relay.md) | pending | |
 | [06-rollout](steps/phase-8/06-rollout.md) | pending | |
 

@@ -13,7 +13,7 @@ Fill in `/etc/peergate/options`, then on both servers:
 
     systemctl enable --now peergate-start.timer peergate-backup.timer peergate-pull.timer
 
-and where the console should run, after a user was added (see ../console.md):
+and on the active server the console, after a user was added (see ../console.md):
 
     systemctl enable --now peergate-serve.service
 

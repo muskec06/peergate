@@ -4,7 +4,8 @@
 connected, since when. It only reads from NetBird, unless you allow actions.
 
 ## Set up
-On the active server, as root:
+On the active server, as root. With a standby, do steps 2 and 3 there too, so that the
+console can move with a failover ([failover.md](deploy/failover.md)):
 
 1. In the NetBird dashboard (Users, Service Users), create a service user with the role **Auditor** and
    an access token for it. The role reads everything and changes nothing.

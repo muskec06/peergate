@@ -106,6 +106,8 @@ func printDNSChange(ctx context.Context, stdout io.Writer, info deploy.Info) {
 		fmt.Fprintf(stdout, "  it leads to %s now\n", now)
 	}
 	fmt.Fprintln(stdout, "Leave the records of the relays as they are.")
+	fmt.Fprintln(stdout, "Devices keep the old address for some minutes: all are back about 10 minutes after the change.")
+	fmt.Fprintln(stdout, "The console has to be started here, too: systemctl enable --now peergate-serve")
 }
 
 func runStart(args []string, stdout, stderr io.Writer) int {
