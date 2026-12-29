@@ -5,7 +5,7 @@ Rules: CLAUDE.md -> "Session routine". When a phase ends, its gate step puts
 the next phase's table here.
 
 **Next step:** phase-8/01b-primary (waits for the owner's server; needs approval in that session)
-**Report counter:** 2/4 completed steps (interim report at 4; phase report at phase end)
+**Report counter:** 3/4 completed steps (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-29-phase-8-interim.md
 **Completed phases:** 0, 1, 2, 3, 4, 5, 6, 7
 
@@ -21,7 +21,7 @@ the next phase's table here.
 | 5 | Enrollment and gateways | 4 | done |
 | 6 | Monitoring and actions | 5 | done |
 | 7 | Release | 7 | done |
-| 8 | Pilot (real infrastructure) | 12 | active |
+| 8 | Pilot (real infrastructure) | 13 | active |
 
 ## Phase 8 — Pilot (real infrastructure)
 
@@ -39,10 +39,20 @@ the next phase's table here.
 | [05b-mobile-relay](steps/phase-8/05b-mobile-relay.md) | pending | |
 | [06a-rehearsal](steps/phase-8/06a-rehearsal.md) | done | 3d01fbe |
 | [06b-rollout](steps/phase-8/06b-rollout.md) | pending | |
+| [07-fault-injection](steps/phase-8/07-fault-injection.md) | done | c3a7c44 |
 
 ## Handover notes (last 3)
 
 Older notes: docs/history/phase-0.md, docs/history/phase-1.md, docs/history/phase-2.md, docs/history/phase-3.md, docs/history/phase-4.md, docs/history/phase-5.md, docs/history/phase-6.md, docs/history/phase-7.md
+
+### phase-8/07-fault-injection — done (c3a7c44)
+- What exists: scripts/fault-test.sh (CI job `fault`; a docker that kills peergate at command N), `deploy.Lock`/`TryLock` (flock on the deployment directory), `Activation.Unfinished`, `removeAbandoned` in restore.go.
+- Found and corrected: `peergate stop` while the timer looked for the other server: NetBird started again after it. A killed restore could be started with an empty database (`start --activate`). A lost SSH connection ended a failover or restore halfway. Killed runs left decrypted files and a database with the whole network. A stop could be lost in a power cut.
+- Measured: 102 moments, always right after the same command again; a failover never broke anything there, also before.
+- Next step will use: docs/pilot.md. **01b to 06b touch real machines: begin only with the owner's approval in that session.** Without servers, offered to the owner: new versions (NetBird 0.86.1, Traefik 3.8, OpenTofu 1.13.14), a weekly scan of images and versions, more tests of the CLI.
+- Run: `scripts/fault-test.sh` (about 6 minutes; `scripts/fault-test.sh 7 20` only these commands, 1 minute)
+- Decision: D-053.
+- Open/problem: not covered: a full or broken disk. That a decision survives a power cut (fsync of the directory) is not tested. The repository is still public.
 
 ### phase-8/06a-rehearsal — done (3d01fbe)
 - What exists: scripts/rollout-test.sh (CI job `rollout`), deploy/server-test/crowd.sh (many clients in one container), docs/deploy/rollout.md (list per group, when to stop, way back, handover, calendar). 8/06 is split: 06a this, 06b real.
@@ -61,15 +71,6 @@ Older notes: docs/history/phase-0.md, docs/history/phase-1.md, docs/history/phas
 - Run: `scripts/carrier-test.sh` (about 5 minutes; `long` for good numbers; removes nothing)
 - Decision: none; QUIC for the relay was tried and rejected, see below.
 - Open/problem: the numbers are from one machine and a played carrier. The repository is still public.
-
-### phase-8/04a-rehearsal — done (c44de0a)
-- What exists: scripts/drill-test.sh (CI job `drill`; `300s` for the times of real clients), a name server that keeps addresses too long and `dns.json` for changed records in internet.py; `pair`, `first_site`, `limits` and others moved from the tests of 02a and 03a to server-lib.sh. 8/04 is split: 04a this, 04b the real drill.
-- Measured: the devices are back 5 to 7 minutes after the DNS change, because the NetBird client keeps the address of its server for 5 minutes; failover-test.sh could not see that (hosts file). Table in docs/deploy/failover.md; `peergate failover` says it, too.
-- Corrected documents: after a failover the console and the alerts have to be started on the new server, and be prepared there before; a client that is started again after the DNS change is back at once.
-- Next step will use: docs/pilot.md. **01b to 04b touch real machines: begin only with the owner's approval in that session.**
-- Run: `scripts/drill-test.sh` (267 s; removes nothing; not at the same time as the other tests with server-lib.sh)
-- Decision: D-050.
-- Open/problem: not covered: phones in a mobile network, a real heartbeat service, connections that were quiet for 15 minutes. The repository is still public.
 
 ## Tried and rejected
 - QUIC for the relay (8/05a): with its own certificate and 443/udp open it was not faster than WebSocket through Traefik behind a carrier with 1 % losses (1.5 to 1.9 against 0.9 to 5.5 Mbit/s), so the relay stays behind Traefik.
