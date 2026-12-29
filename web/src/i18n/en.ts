@@ -154,6 +154,7 @@ export const en: Record<Key, string> = {
   "problem.standby_late": "The standby has not come for backups for 3 hours. Check that it runs, and its timer.",
   "problem.standby_copy_old": "The standby comes, but has not copied the newest backup. See the log there.",
   "problem.standby_unreachable": "The standby does not answer.",
+  "problem.standby_relay_down": "The relay of the standby does not answer. If the primary is lost, devices that cannot connect directly do not reach each other.",
   "problem.cert_missing": "This server does not answer at its domain.",
   "problem.cert_invalid": "The certificate of this server is not valid.",
   "problem.cert_expiring": "The certificate of this server ends within 14 days.",

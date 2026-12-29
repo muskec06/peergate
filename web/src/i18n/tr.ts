@@ -152,6 +152,7 @@ export const tr = {
   "problem.standby_late": "Yedek sunucu 3 saattir yedek almaya gelmiyor. Çalıştığını ve zamanlayıcısını denetleyin.",
   "problem.standby_copy_old": "Yedek sunucu geliyor ama en yeni yedeği almamış. Oradaki günlüğe bakın.",
   "problem.standby_unreachable": "Yedek sunucu yanıt vermiyor.",
+  "problem.standby_relay_down": "Yedek sunucunun aktarma sunucusu yanıt vermiyor. Ana sunucu giderse doğrudan bağlanamayan cihazlar birbirine erişemez.",
   "problem.cert_missing": "Bu sunucu kendi alan adında yanıt vermiyor.",
   "problem.cert_invalid": "Bu sunucunun sertifikası geçerli değil.",
   "problem.cert_expiring": "Bu sunucunun sertifikası 14 gün içinde bitiyor.",

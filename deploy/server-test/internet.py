@@ -5,7 +5,7 @@
 - Let's Encrypt: its directory under the real address, passed on to Pebble, the test
   server of Let's Encrypt itself
 
-Usage: internet.py ZONE TOKEN NAME=ADDRESS...   Certificates come from /work.
+Usage: internet.py ZONE TOKEN,TOKEN... NAME=ADDRESS...   Certificates come from /work.
 """
 import http.client
 import http.server
@@ -17,7 +17,7 @@ import struct
 import sys
 import threading
 
-zone, token = sys.argv[1:3]
+zone, tokens = sys.argv[1], sys.argv[2].split(",")
 hosts = dict(a.split("=") for a in sys.argv[3:])
 hosts["ns." + zone] = "1.1.1.1"
 texts = {}  # id: (name, content)
@@ -88,7 +88,7 @@ class HTTPS(http.server.BaseHTTPRequestHandler):
             data = {"success": not errors, "errors": list(errors), "messages": [], "result": result}
             self.reply(status, json.dumps(data).encode(), [("Content-Type", "application/json")])
 
-        if self.headers["Authorization"] != "Bearer " + token:
+        if self.headers["Authorization"] not in ["Bearer " + t for t in tokens]:
             return say(403, None, [{"code": 9109, "message": "Invalid access token"}])
         path = self.path.partition("?")[0]
         if self.command == "GET" and path == "/client/v4/zones":

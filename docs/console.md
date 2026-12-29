@@ -61,7 +61,7 @@ and then http://localhost:8480 in the browser.
 - "Problems" lists what is wrong now: sites, missing devices, backups, standby,
   certificates and disks that are nearly full. Something counts once it has lasted
   for 2 minutes (`--problem-delay`). While NetBird cannot be read, the problems of
-  sites and devices stay as they were.
+  sites and devices stay as they were. The relay of the standby is asked once a minute.
 - The traffic of the relay is read from its metrics, which a deployment publishes on
   `127.0.0.1:19090` only. Deployments made by an older peergate get this port when
   `peergate init` and `docker compose up -d` run again. Days and months are in UTC.

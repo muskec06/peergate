@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math/big"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -34,6 +35,7 @@ type world struct {
 	*testing.T
 	w     *Watcher
 	certs map[string]time.Time // name -> end
+	relay error
 }
 
 func newWorld(t *testing.T) *world {
@@ -69,6 +71,12 @@ func newWorld(t *testing.T) *world {
 			return nil, errors.New("no answer")
 		}
 		return []*x509.Certificate{make509(name, ends, ca)}, nil
+	}
+	x.w.Relay = func(_ context.Context, name string) error {
+		if name != relay {
+			t.Errorf("asked for the relay %s", name)
+		}
+		return x.relay
 	}
 	x.info(deploy.Info{Role: deploy.Primary, Domain: domain, TLS: deploy.TLSACME, Relays: []string{"relay-1.example.com", relay}})
 	x.backup(8*time.Hour, 1000)
@@ -144,7 +152,12 @@ func TestProblems(t *testing.T) {
 			served(x, time.Hour, 11*time.Hour)
 			x.backup(5*time.Hour, 1000)
 		}, []Problem{StandbyCopyOld}},
-		"standby is away":         {func(x *world) { delete(x.certs, relay) }, []Problem{StandbyUnreachable}},
+		"standby is away":      {func(x *world) { delete(x.certs, relay) }, []Problem{StandbyUnreachable}},
+		"relay of the standby": {func(x *world) { x.relay = errors.New("502") }, []Problem{StandbyRelayDown}},
+		"all of the standby": {func(x *world) {
+			delete(x.certs, relay)
+			x.relay = errors.New("no answer")
+		}, []Problem{StandbyUnreachable}},
 		"standby cert ends":       {func(x *world) { x.certs[relay] = now.AddDate(0, 0, 13) }, []Problem{StandbyCertExpires}},
 		"standby cert has ended":  {func(x *world) { x.certs[relay] = now.AddDate(0, 0, -1) }, []Problem{StandbyCertInvalid}},
 		"own cert ends":           {func(x *world) { x.certs[domain] = now.AddDate(0, 0, 13) }, []Problem{CertExpiring}},
@@ -201,5 +214,18 @@ func TestRunKeepsAReport(t *testing.T) {
 	<-done
 	if r := w.Current(); r == nil || !r.Active {
 		t.Errorf("%+v", r)
+	}
+}
+
+func TestRelayAt(t *testing.T) {
+	for status, up := range map[int]bool{http.StatusUpgradeRequired: true, http.StatusNotFound: true, http.StatusBadGateway: false, http.StatusGatewayTimeout: false} {
+		srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(status) }))
+		if err := relayAt(t.Context(), srv.URL+"/relay"); (err == nil) != up {
+			t.Errorf("%d: %v", status, err)
+		}
+		srv.Close()
+		if err := relayAt(t.Context(), srv.URL+"/relay"); err == nil {
+			t.Error("no error without a server")
+		}
 	}
 }

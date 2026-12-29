@@ -11,7 +11,7 @@ its own valid certificate while the domain still points to the primary.
 
 1. In Cloudflare create an API token for this zone only, with the permissions
    Zone / Zone / Read and Zone / DNS / Edit.
-2. Put it into `.env` as `CF_DNS_API_TOKEN` on both servers. Compose refuses to
+2. Put it into `.env` as `CF_DNS_API_TOKEN`; better a token of its own for each server. Compose refuses to
    start while it is empty. (checked)
 3. The DNS record of the domain must be "DNS only". Cloudflare's proxy does not
    pass UDP 3478.
@@ -28,8 +28,9 @@ With a private CA, its root must be installed on every device.
 - [ ] Kernel with IPv6 support; a public IPv6 address is not needed (checked)
 - [ ] Clock synchronized over NTP (checked)
 - [ ] `.env` has mode 0600 (checked), and a copy is kept off the server
-- [ ] SSH: keys only (`PasswordAuthentication no`), no root password login
-      (`PermitRootLogin forced-commands-only` on the primary, for the backup copies)
+- [ ] SSH: keys only (`PasswordAuthentication no`, `PermitRootLogin prohibit-password`).
+      Not `forced-commands-only`: a failover and the tunnel to the console need the
+      login. The key for the backup copies is limited by its own line.
 - [ ] Provider firewall open only for 80/tcp, 443/tcp, 3478/udp and SSH.
       Use the provider's firewall: ports published by Docker bypass ufw.
 - [ ] Automatic security updates (Debian, Ubuntu: `unattended-upgrades`)

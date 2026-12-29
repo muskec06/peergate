@@ -39,17 +39,23 @@ standby, so whoever takes it over cannot delete the copies there (but can offer 
 [../security.md](../security.md)); and the key of
 the standby can do nothing on the primary but read these encrypted files.
 
-1. On the standby: `ssh-keygen -t ed25519 -N "" -f /root/.ssh/peergate-backup`
+1. On the standby: `ssh-keygen -t ed25519 -N "" -f /etc/peergate/pull-key`. Not below
+   `/root`, which the service cannot see.
 2. On the primary, one line in `/root/.ssh/authorized_keys`:
 
        command="/usr/local/bin/peergate backup serve --out /var/backups/peergate --domain <domain>",restrict ssh-ed25519 AAAA...
 
-   `PermitRootLogin forced-commands-only` in `sshd_config` is enough for it.
-3. On the standby, connect once with `ssh -i /root/.ssh/peergate-backup root@<primary>`
-   and compare the host key before accepting it; end with Ctrl-D.
-4. On the standby, every hour with a timer like the one below:
+3. On the standby, connect once with
+   `ssh -i /etc/peergate/pull-key -o UserKnownHostsFile=/etc/peergate/known_hosts root@<primary>`
+   and compare the host key before accepting it (on the primary:
+   `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`); end with Ctrl-D. `<primary>` is
+   the name of its relay, which always leads to it.
+4. On the standby, set `PEERGATE_PULL` in `/etc/peergate/options`; the timer in
+   [systemd.md](systemd.md) then runs this every hour:
 
-       peergate backup pull --dir /opt/peergate --out /var/backups/peergate --from root@<primary> --ssh-key /root/.ssh/peergate-backup
+       peergate backup pull --dir /opt/peergate --out /var/backups/peergate --from root@<primary> --ssh-key /etc/peergate/pull-key --known-hosts /etc/peergate/known_hosts
+
+   Try it at once: `systemctl start peergate-pull`.
 
 Do the same the other way round, with a second key: after a failover the old
 primary is the standby and has to copy from the new one.

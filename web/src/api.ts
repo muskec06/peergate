@@ -72,6 +72,7 @@ export type FailoverProblem =
   | "standby_late"
   | "standby_copy_old"
   | "standby_unreachable"
+  | "standby_relay_down"
   | "cert_missing"
   | "cert_invalid"
   | "cert_expiring"

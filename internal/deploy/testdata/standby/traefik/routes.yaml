@@ -3,8 +3,8 @@
 #
 # This server is not the active one. It closes all connections for the domain:
 # if Traefik answered with errors instead, devices would keep the connection and
-# never look up the domain again. The certificate is still presented, so that it
-# can be checked before it is needed.
+# never look up the domain again. The router is there for the certificate: this
+# server gets and renews one of its own, and "peergate check host" looks at it.
 tcp:
   routers:
     inactive:

@@ -20,6 +20,7 @@ const files: Record<FailoverProblem, string> = {
   standby_late: "docs/deploy/backup.md",
   standby_copy_old: "docs/deploy/backup.md",
   standby_unreachable: "docs/deploy/failover.md",
+  standby_relay_down: "docs/deploy/failover.md",
   cert_missing: "docs/deploy/install.md",
   cert_invalid: "docs/deploy/install.md",
   cert_expiring: "docs/deploy/install.md",

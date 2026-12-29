@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"maps"
@@ -325,5 +326,56 @@ func TestRelayName(t *testing.T) {
 	s.Lookup = func(context.Context, string) ([]netip.Addr, error) { return nil, errors.New("no such host") }
 	if r := find(t, Run(t.Context(), s, dir), "relay domain"); r.Level != Warn || !strings.Contains(r.Detail, "does not resolve") {
 		t.Errorf("no record: %+v", r)
+	}
+}
+
+// The server that is not active shows no certificate for the domain; it is read
+// from the store of Traefik, or a failover would be the first to miss it.
+func TestStoredCertificate(t *testing.T) {
+	dir := deployment(t, deploy.TLSACME)
+	if err := deploy.SaveActivation(dir, false, now); err != nil {
+		t.Fatal(err)
+	}
+	old, oldPEM, _ := selfSigned(t, domain, now.Add(-time.Hour))
+	good, goodPEM, _ := selfSigned(t, domain, now.AddDate(0, 3, 0))
+	other, otherPEM, _ := selfSigned(t, "relay2.example.com", now.AddDate(0, 3, 0))
+	store := func(certs ...[]byte) string {
+		list := []map[string]any{}
+		for _, c := range certs {
+			list = append(list, map[string]any{"certificate": c, "key": []byte("secret")})
+		}
+		data, err := json.Marshal(map[string]any{"letsencrypt": map[string]any{"Certificates": list}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	for name, tc := range map[string]struct {
+		store string
+		err   error
+		want  Level
+		text  string
+	}{
+		"newest":      {store(oldPEM, goodPEM, otherPEM), nil, Pass, "expires"},
+		"expired":     {store(oldPEM), nil, Fail, "expired"},
+		"none yet":    {store(otherPEM), nil, Fail, "Let's Encrypt"},
+		"empty":       {"", nil, Fail, "Let's Encrypt"},
+		"not running": {"", errors.New("no container"), Warn, "not checked"},
+		"unreadable":  {"{", nil, Warn, "not checked"},
+	} {
+		s := goodHost()
+		for _, c := range []*x509.Certificate{old, good, other} {
+			s.TrustedRoots.AddCert(c)
+		}
+		docker := s.Docker
+		s.Docker = func(ctx context.Context, args ...string) (string, error) {
+			if args[len(args)-1] == "/acme/acme.json" {
+				return tc.store, tc.err
+			}
+			return docker(ctx, args...)
+		}
+		if r := find(t, Run(t.Context(), s, dir), "certificate"); r.Level != tc.want || !strings.Contains(r.Detail, tc.text) || strings.Contains(r.Detail, "secret") {
+			t.Errorf("%s: %+v", name, r)
+		}
 	}
 }

@@ -42,10 +42,20 @@ To add this to a server that is in use, start the standby first, then render the
 primary again with `--force` and run `docker compose up -d`: the built-in relay
 stops at that moment and the devices change over within seconds.
 
-Then render the standby with `--role standby --secrets <copy of the primary's
-.env>`, start it once with `docker compose up -d` (database, Traefik and relay
-only) and install the same timers. It runs no NetBird until a failover; see
-[failover.md](failover.md).
+Then the standby:
+
+1. From your computer copy the secrets of the primary, without storing them there:
+   `ssh root@<primary> cat /opt/peergate/.env | ssh root@<standby> 'umask 077; cat > /root/primary.env'`
+2. On the standby run `peergate init --role standby --secrets /root/primary.env`, the
+   other options as on the primary. Then delete `/root/primary.env`.
+3. The token of the primary for Cloudflare came along: put the standby's own token behind
+   `CF_DNS_API_TOKEN=` in `/opt/peergate/.env`.
+4. Start it once with `docker compose up -d` in `/opt/peergate`: database, Traefik and
+   relay only. After up to two minutes `peergate check host --dir /opt/peergate` must show
+   `pass` for both certificates.
+5. Copies of the backups, both ways: [backup.md](backup.md). Then the same timers.
+
+It runs no NetBird until a failover; see [failover.md](failover.md).
 
 ## Timers, the same on both servers
 

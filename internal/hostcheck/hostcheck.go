@@ -6,6 +6,8 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/json"
+	"encoding/pem"
 	"fmt"
 	"net/netip"
 	"os"
@@ -246,7 +248,16 @@ func (s System) certificate(ctx context.Context, dir string, info deploy.Info, d
 		}
 	} else {
 		var err error
-		if chain, err = s.ServedCert(ctx, domain); err != nil || len(chain) == 0 {
+		chain, err = s.ServedCert(ctx, domain)
+		// A server that is not active closes connections for the domain before it
+		// shows the certificate; it is needed the moment this server takes over.
+		if a, _, aerr := deploy.LoadActivation(dir); domain == info.Domain && aerr == nil && !a.Active {
+			chain, err = s.storedCert(ctx, dir, domain)
+			if err == nil && len(chain) == 0 {
+				return Result{name, Fail, "none for " + domain + noCertificate}
+			}
+		}
+		if err != nil || len(chain) == 0 {
 			return Result{name, Warn, "not checked: the deployment does not answer on port 443 yet"}
 		}
 	}
@@ -257,7 +268,7 @@ func (s System) certificate(ctx context.Context, dir string, info deploy.Info, d
 	if err := leaf.VerifyHostname(domain); err != nil {
 		hint := ""
 		if info.TLS == deploy.TLSACME {
-			hint = " (no certificate from Let's Encrypt yet; see: docker compose logs traefik)"
+			hint = noCertificate
 		}
 		return Result{name, Fail, "is not for " + domain + hint}
 	}
@@ -279,6 +290,44 @@ func (s System) certificate(ctx context.Context, dir string, info deploy.Info, d
 		return Result{name, Warn, expiry + "; renew it now"}
 	}
 	return Result{name, Pass, expiry}
+}
+
+const noCertificate = " (no certificate from Let's Encrypt yet; see: docker compose logs traefik)"
+
+// storedCert reads the newest certificate for domain from the store of Traefik,
+// nil if there is none. The store has the private keys too; they are not looked at.
+func (s System) storedCert(ctx context.Context, dir, domain string) ([]*x509.Certificate, error) {
+	data, err := s.Docker(ctx, "compose", "--file", filepath.Join(dir, "docker-compose.yml"), "exec", "-T", "traefik", "cat", "/acme/acme.json")
+	if err != nil {
+		return nil, err
+	}
+	var store map[string]struct {
+		Certificates []struct {
+			Certificate []byte `json:"certificate"`
+		}
+	}
+	if data != "" { // empty until Traefik has registered
+		if err := json.Unmarshal([]byte(data), &store); err != nil {
+			return nil, err
+		}
+	}
+	var newest []*x509.Certificate
+	for _, resolver := range store {
+		for _, c := range resolver.Certificates {
+			var chain []*x509.Certificate
+			for block, rest := pem.Decode(c.Certificate); block != nil; block, rest = pem.Decode(rest) {
+				cert, err := x509.ParseCertificate(block.Bytes)
+				if err != nil {
+					return nil, err
+				}
+				chain = append(chain, cert)
+			}
+			if len(chain) > 0 && chain[0].VerifyHostname(domain) == nil && (newest == nil || chain[0].NotAfter.After(newest[0].NotAfter)) {
+				newest = chain
+			}
+		}
+	}
+	return newest, nil
 }
 
 const wrongAddress = ", not an address of this host: fine behind provider NAT, otherwise fix the record (at Cloudflare it must be \"DNS only\", not proxied)"

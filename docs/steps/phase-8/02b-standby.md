@@ -1,4 +1,4 @@
-# 02 — Standby server, backup and alerts
+# 02b — Standby server, backup and alerts
 
 **Goal:** The loss of the primary would cost an hour at most, not the network.
 
@@ -7,10 +7,10 @@ the standby fetches backups, and messages to the addresses for alerts.
 **The owner provides:** the second server with its Cloudflare token, a mail account or a
 webhook, two operators for the console.
 
-**To do**
+**To do** (all of it was tried in 02a without real servers: scripts/standby-test.sh)
 - Install the standby (docs/deploy/install.md, "With a standby"), fetching of backups (docs/deploy/backup.md), all timers on both servers.
 - Both relays seen by a client (`netbird status`).
-- Console and alerts on a machine that is chosen here (docs/console.md); alerts through a real mail provider, also in the spam folder. Switch one relay off and see the alert come and go.
+- Console and alerts on a machine that is chosen here (docs/console.md); alerts through a real mail provider, also in the spam folder. Switch the relay of the standby off and see the alert come (2 to 3 minutes) and go.
 - Decide with the owner: is the optional action token used? It controls the whole network, because NetBird 0.86.0 lets only admins make keys.
 - `check backups` on the standby; a trial restore on the owner's computer.
 

@@ -1,4 +1,4 @@
-# For scripts/server-test.sh: a bare server, two devices, and a small internet with
+# For scripts/server-test.sh and standby-test.sh: bare servers, two devices, and a small internet with
 # nothing real in it. The network has no way out, so 1.1.1.1 is ours here.
 x-device: &device
   image: netbirdio/netbird:${NETBIRD_VERSION}
@@ -14,8 +14,8 @@ x-device: &device
 services:
   internet:
     image: python:3.13-alpine
-    command: [python3, -u, /internet.py, pilot.test, "${DNS_TOKEN}", netbird.pilot.test=1.2.0.10, relay1.pilot.test=1.2.0.10,
-      relay2.pilot.test=1.2.0.20, pebble=1.2.0.2, api.cloudflare.com=1.1.1.1, acme-v02.api.letsencrypt.org=1.1.1.1]
+    command: [python3, -u, /internet.py, pilot.test, "${DNS_TOKEN},${DNS_TOKEN2}", netbird.pilot.test=1.2.0.10, relay1.pilot.test=1.2.0.10,
+      relay2.pilot.test=1.2.0.20, smtp.pilot.test=1.2.0.30, pebble=1.2.0.2, api.cloudflare.com=1.1.1.1, acme-v02.api.letsencrypt.org=1.1.1.1]
     volumes: ["./internet.py:/internet.py:ro", "${TEST_WORK}:/work:ro"]
     # The second address of the name server.
     entrypoint: [sh, -c, 'ip addr add 1.0.0.1/8 dev eth0; exec "$$@"', --]
@@ -29,7 +29,15 @@ services:
     volumes: ["${TEST_WORK}:/work:ro"]
     networks: {default: {ipv4_address: 1.2.0.2}}
 
-  server:
+  # Accepts mail as a provider does, and writes it to mail/ in the directory of the test.
+  mail:
+    image: python:3.13-alpine
+    profiles: [standby]
+    command: [python3, -u, /mail.py, alerts@pilot.test, "${MAIL_PASSWORD:-}"]
+    volumes: ["./mail.py:/mail.py:ro", "${TEST_WORK}:/work:ro", "${TEST_WORK}/mail:/mail"]
+    networks: {default: {ipv4_address: 1.2.0.30}}
+
+  server: &server
     build: {context: ., dockerfile: server.Dockerfile, network: "${TEST_BUILD_NETWORK:-default}"}
     image: peergate-test-server
     hostname: server
@@ -38,6 +46,24 @@ services:
     tmpfs: [/run, /run/lock]
     volumes: ["${TEST_WORK}:/work", "${TEST_WORK}/resolv-server.conf:/etc/resolv.conf", /var/lib/docker, /var/lib/containerd]
     networks: {default: {ipv4_address: 1.2.0.10}}
+
+  standby:
+    <<: *server
+    profiles: [standby]
+    hostname: standby
+    volumes: ["${TEST_WORK}:/work", "${TEST_WORK}/resolv-standby.conf:/etc/resolv.conf", /var/lib/docker, /var/lib/containerd]
+    networks: {default: {ipv4_address: 1.2.0.20}}
+
+  # The computer of the owner, with SSH to both servers. In the network of this host,
+  # so that a browser here finds the end of its tunnel.
+  computer:
+    image: peergate-test-server
+    profiles: [standby]
+    network_mode: host
+    command: [sleep, infinity]
+    stop_signal: SIGKILL
+    volumes: ["${TEST_WORK}:/work"]
+    extra_hosts: ["relay1.pilot.test:1.2.0.10", "relay2.pilot.test:1.2.0.20"]
 
   device-a:
     <<: *device

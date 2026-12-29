@@ -11,6 +11,7 @@ import (
 	"errors"
 	"io/fs"
 	"net"
+	"net/http"
 	"sync"
 	"time"
 
@@ -41,7 +42,8 @@ const (
 	StandbyLate        Problem = "standby_late"     // it has not looked for backups lately
 	StandbyCopyOld     Problem = "standby_copy_old" // it comes, but does not have the newest backup
 	StandbyUnreachable Problem = "standby_unreachable"
-	CertMissing        Problem = "cert_missing" // this server does not answer with one
+	StandbyRelayDown   Problem = "standby_relay_down" // it answers, but its relay does not run
+	CertMissing        Problem = "cert_missing"       // this server does not answer with one
 	CertInvalid        Problem = "cert_invalid"
 	CertExpiring       Problem = "cert_expiring"
 	StandbyCertInvalid Problem = "standby_cert_invalid"
@@ -86,6 +88,8 @@ type Watcher struct {
 	Now     func() time.Time
 	// Cert returns the certificates with which the host answers for name. Tests replace it.
 	Cert func(ctx context.Context, name string) ([]*x509.Certificate, error)
+	// Relay fails if no relay runs behind name. Tests replace it.
+	Relay func(ctx context.Context, name string) error
 	// Roots are nil for those of the system.
 	Roots *x509.CertPool
 
@@ -95,7 +99,7 @@ type Watcher struct {
 
 // New returns a watcher for the deployment in dir and its backups.
 func New(dir, backups string) *Watcher {
-	return &Watcher{Dir: dir, Backups: backups, Now: time.Now, Cert: servedCert}
+	return &Watcher{Dir: dir, Backups: backups, Now: time.Now, Cert: servedCert, Relay: askRelay}
 }
 
 // Current returns the last report, nil before the first one.
@@ -170,7 +174,7 @@ func (w *Watcher) Look(ctx context.Context) Report {
 		}
 	}
 	// Both can wait for an answer that never comes.
-	var own, other Problem
+	var own, other, relay Problem
 	var both sync.WaitGroup
 	both.Go(func() {
 		r.CertExpires, own = w.cert(ctx, info.Domain, CertMissing, CertInvalid, CertExpiring)
@@ -179,9 +183,18 @@ func (w *Watcher) Look(ctx context.Context) Report {
 		both.Go(func() {
 			r.Standby.CertExpires, other = w.cert(ctx, r.Standby.Name, StandbyUnreachable, StandbyCertInvalid, StandbyCertExpires)
 		})
+		both.Go(func() {
+			// The certificate comes from Traefik, also when the relay is gone.
+			if w.Relay(ctx, r.Standby.Name) != nil {
+				relay = StandbyRelayDown
+			}
+		})
 	}
 	both.Wait()
-	for _, p := range []Problem{own, other} {
+	if other == StandbyUnreachable {
+		relay = ""
+	}
+	for _, p := range []Problem{own, other, relay} {
 		if p != "" {
 			add(p)
 		}
@@ -268,4 +281,30 @@ func certAt(ctx context.Context, addr, name string) ([]*x509.Certificate, error)
 	}
 	defer conn.Close()
 	return conn.(*tls.Conn).ConnectionState().PeerCertificates, nil
+}
+
+func askRelay(ctx context.Context, name string) error {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	return relayAt(ctx, "https://"+name+"/relay")
+}
+
+// relayAt asks as a browser would. The relay refuses that (426), which is enough;
+// without it Traefik answers that there is a bad gateway (502).
+func relayAt(ctx context.Context, url string) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return err
+	}
+	// The certificate is judged on its own, and nothing is sent.
+	transport := &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, DisableKeepAlives: true}
+	resp, err := transport.RoundTrip(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= http.StatusInternalServerError {
+		return errors.New(resp.Status)
+	}
+	return nil
 }
