@@ -29,6 +29,7 @@ dc() { if [[ " $* " == *" client-"* ]]; then clients "$@"; else server "$@"; fi;
 step() { echo "install-test: $*"; echo "== $*" >>"$log"; }
 die() {
   echo "install-test: FAILED: $*" >&2
+  tail -n 6 "$log" | cut -c1-400 >&2 # before the logs of the containers bury it
   { clients logs --no-color --tail 15; server logs --no-color --tail 15; } >>"$log" 2>&1 || true
   echo "install-test: details in $log" >&2
   exit 1
@@ -145,6 +146,7 @@ INSTALL_BACKUP=$backup INSTALL_BACKUP_KEY=$work/backup.key \
 step "run the services of deploy/systemd"
 LAB_BUILD_NETWORK=${HTTPS_PROXY:+host} clients --profile machine up -d --build machine >>"$log" 2>&1 || die "the machine did not start"
 machine() { clients exec -T machine "$@"; }
+wait_for 30 machine "systemd" machine systemctl show-environment
 {
   machine install -d -m 700 /etc/peergate /var/lib/peergate /var/backups/peergate /opt/peergate
   tar -C "$work/primary" --owner=0 --group=0 -c . | machine tar -C /opt/peergate -x
