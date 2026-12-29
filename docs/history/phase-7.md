@@ -12,6 +12,14 @@
 
 ## Handover notes
 
+### phase-7/04-load-test — done (f4beb75)
+- What exists: scripts/load-test.sh (deploy/load-test/, internal/api/load_test.go with tag `load`, web/e2e/load-time.mjs), docs/deploy/sizing.md; `write_tofu` moved to scripts/lib.sh.
+- Measured on one processor: 1000 devices (500 real clients) back 5 s after a restart with 2.6 s of processor time and 290 MB; peergate reads all in 1.3 s, answers in 6 ms, 118 MB after 90 days. Nothing had to be made faster.
+- With the policy "Default" 100 clients among 1000 devices cost 29 s and 80 MB for each client.
+- Run: `scripts/load-test.sh 300` (it stops the clients if less than 2 GB of memory is left; the first version filled this machine up)
+- Decision: D-047.
+- Open/problem: 500 of the 1000 were rows without a connection; TLS, Traefik and relay traffic were not part of it (pilot).
+
 ### phase-7/03b-upgrades — done (1607d5d)
 - What exists: `peergate upgrade` (internal/cli/upgrade.go, `deploy.PlanUpgrade`, `deploy.Upgrade`, `deploy.OlderVersion`), docs/deploy/upgrade.md, scripts/upgrade-test.sh (CI job `upgrade`), deploy/upgrade-test/machines.yml (servers with Docker inside).
 - Measured 0.85.2 -> 0.86.0: API after 3 s, both clients (old and new version) after 6 s; back with the old peergate and the backup: API after 18 s, clients after 22 s.
