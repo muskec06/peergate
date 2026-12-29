@@ -78,7 +78,7 @@ crowd engineer 1 2 role --uses 2 engineers
 wait_for 60 notebook "the notebook to reach the inverter" answers notebook 10.200.1.11 "the inverter"
 # shellcheck disable=SC2034 # used by limits
 phone=$(address phone) site=$(address gateway) notebook=$(address notebook)
-default false
+default_off
 look "group 1" 5
 
 step "group 2: 20 devices"

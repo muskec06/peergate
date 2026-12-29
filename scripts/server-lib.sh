@@ -331,14 +331,27 @@ limits() { # limits WHEN: what the plan allows is reached, everything else is cl
   wait_for 60 phone "the phone to reach the inverter ($1)" answers phone 10.200.1.11:81 "the inverter"
   answers notebook 192.168.50.20 "the camera" || die "the notebook does not reach the camera ($1)"
   reaches phone "$site" || die "the administrator does not reach the gateway ($1)"
+  only_allowed || die "something is open that the plan does not allow ($1): number $open of the list in the script"
+}
+only_allowed() { # else "open" says which one is open
   # Each of these may take its 3 seconds.
-  local tries=()
+  local tries=() i
   fetch notebook 10.200.1.11:81 >>"$log" & tries+=($!)
   fetch notebook 192.168.50.20:81 >>"$log" & tries+=($!)
   reaches notebook "$site" & tries+=($!)
   reaches notebook "$phone" & tries+=($!)
   reaches gateway "$notebook" & tries+=($!)
   reaches inverter "$notebook" & tries+=($!)
-  local i
-  for i in "${!tries[@]}"; do ! wait "${tries[i]}" || die "something is open that the plan does not allow ($1): number $((i + 1)) of the list in the script"; done
+  open=''
+  for i in "${!tries[@]}"; do ! wait "${tries[i]}" || open=$((i + 1)); done
+  [ -z "$open" ]
+}
+# default_off: NetBird tells the devices about the change one after the other, so
+# only here it may take a moment until everything is closed. Needs what limits needs.
+default_off() {
+  local began
+  default false
+  began=$SECONDS
+  wait_for 20 notebook "everything to be closed without the policy Default" only_allowed
+  tell "closed $((SECONDS - began))s after the change, 3 s of it to look"
 }

@@ -37,7 +37,7 @@ wait_for 60 notebook "the notebook to reach the inverter" answers notebook 10.20
 wait_for 60 phone "the phone to reach the inverter" answers phone 10.200.1.11 "the inverter"
 # shellcheck disable=SC2034 # used by limits
 phone=$(address phone) site=$(address gateway) notebook=$(address notebook)
-default false
+default_off
 limits "before the drill"
 page() { (cd web && node e2e/standby.mjs http://localhost:8480 ayse <<<"$password") >>"$log" 2>&1; }
 peers() { api GET $url/api/peers | jq -c '[.[] | [.hostname, .ip]] | sort'; }

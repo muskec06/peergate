@@ -49,8 +49,7 @@ address() { dc exec -T "$1" ip -4 -o addr show wt0 2>>"$log" | awk '{sub("/.*", 
 phone=$(address phone) site=$(address gateway) notebook=$(address notebook)
 for a in "$phone" "$site" "$notebook"; do [[ $a == 100.92.* ]] || die "an address is not from the overlay of the plan: $a"; done
 wait_for 30 notebook "the notebook to reach the phone, which the policy Default allows" reaches notebook "$phone"
-default false
-wait_for 30 notebook "the phone to be closed for the notebook" closed reaches notebook "$phone"
+default_off
 owner peergate plan diff my-plan || die "the plan is changed: $(tail -3 "$work/said")"
 ! grep -q 'policy "Default"' "$work/said" || die "still a warning about the policy Default"
 limits "without the policy Default"
