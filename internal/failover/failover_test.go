@@ -147,6 +147,31 @@ func TestStart(t *testing.T) {
 	}
 }
 
+// The timer looks while a failover or a restore starts NetBird here: it did not run
+// yet at the beginning, and at the end this server itself answers for the domain.
+func TestStartWhileNetBirdStarts(t *testing.T) {
+	for _, role := range []deploy.Role{deploy.Primary, deploy.Standby} {
+		var w world
+		s := server(t, role, &w)
+		if err := deploy.SaveActivation(s.Dir, true, now); err != nil {
+			t.Fatal(err)
+		}
+		s.Probe = func(ctx context.Context, addr, domain string) error {
+			if addr == s.Info.OtherRelay()+":443" { // off, which takes some seconds
+				w.running, w.answers = []string{"netbird-server"}, []string{domain + ":443"}
+				return errors.New("timeout")
+			}
+			return w.probe(ctx, addr, domain)
+		}
+		if started, err := s.Start(t.Context(), StartOptions{IfDown: true}); started || err != nil || len(w.calls) > 0 {
+			t.Errorf("%s: started %v, calls %v, %v", role, started, w.calls, err)
+		}
+		if a, _, err := deploy.LoadActivation(s.Dir); err != nil || !a.Active {
+			t.Errorf("%s: the server took itself for the other one: %+v, %v", role, a, err)
+		}
+	}
+}
+
 func TestStop(t *testing.T) {
 	w := &world{running: []string{"netbird-server", "dashboard", "relay", "postgres", "traefik"}}
 	s := server(t, deploy.Primary, w)

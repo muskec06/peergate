@@ -72,10 +72,19 @@ func (s *Server) checkOther(ctx context.Context, runningHere bool) error {
 			return err
 		}
 	}
-	if !runningHere {
-		return ask(s.Info.Domain)
+	if runningHere {
+		return nil
 	}
-	return nil
+	err := ask(s.Info.Domain)
+	if err == nil {
+		return nil
+	}
+	// The other one may take seconds not to answer. If a failover, a restore or a
+	// person has started NetBird here meanwhile, the answer may be our own.
+	if now, runErr := s.running(ctx); now || runErr != nil {
+		return runErr
+	}
+	return err
 }
 
 func (s *Server) running(ctx context.Context) (bool, error) {
@@ -127,8 +136,11 @@ func (s *Server) Start(ctx context.Context, o StartOptions) (started bool, err e
 		// safe without a human; only becoming active is not.
 		return false, errors.Join(fmt.Errorf("NetBird was not started, and this server is passive from now on: %w", err), s.Stop(ctx))
 	}
-	if o.IfDown && running {
-		return false, nil
+	if o.IfDown {
+		// Again, because the look at the other server can take seconds.
+		if running, err = s.running(ctx); running || err != nil {
+			return false, err
+		}
 	}
 	if !a.Active {
 		if err := deploy.SaveActivation(s.Dir, true, s.Now()); err != nil {

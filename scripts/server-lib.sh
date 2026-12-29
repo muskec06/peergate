@@ -27,7 +27,7 @@ die() {
   {
     dc logs --no-color --tail 25 internet pebble mail
     for host in $(dc ps --services --status running | grep -x -e server -e standby); do
-      on sh -c 'cd /opt/peergate && docker compose logs --no-color --tail 25; journalctl --no-pager -n 40 -u "peergate-*"'
+      on sh -c 'cd /opt/peergate && docker compose logs --no-color --tail 25; journalctl --no-pager -u "peergate-*" | grep "peergate\[" | tail -n 30'
     done
   } >>"$log" 2>&1 || true
   echo "$name: details in $log" >&2
