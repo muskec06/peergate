@@ -49,9 +49,9 @@ Older notes: docs/history/phase-0.md, docs/history/phase-1.md, docs/history/phas
 - Found and corrected: **after a failover the new server could stop itself** within seconds: the timer saw its own answer at the domain and took it for the other server (`checkOther` looks again whether NetBird runs here). `restore --replace` failed on a server with timers, because `peergate-start` started NetBird before the data was there (`deploy.Rebuild` writes "not active" first, the old directory moves before the containers go). A site could not be taken out of the plan: groups now change after the policies (`create_before_destroy`), and `plan apply` deletes peergate's keys for them (D-051).
 - Measured: 125 devices need 6 to 8 % of a processor and 0.5 to 0.8 GB; a restore with 124 devices connected takes 21 s until all are back.
 - Next step will use: docs/pilot.md. **01b to 06b touch real machines: begin only with the owner's approval in that session.**
-- Run: `scripts/rollout-test.sh` (about 6 minutes, 4 GB of memory; removes nothing)
-- Decision: D-051.
-- Open/problem: a device deleted after a backup is known again after its restore (it did not connect by itself); the documents say to delete it once more. The disk of this session is full: check host needs 5 GB. The repository is still public.
+- Run: `scripts/rollout-test.sh` (about 6 minutes, 4 GB of memory)
+- Decision: D-051, D-052 (tests remove their containers when they pass).
+- Open/problem: a device deleted after a backup is known again after its restore (it did not connect by itself); the documents say to delete it once more. The repository is still public.
 
 ### phase-8/05a-rehearsal — done (dabc5ba)
 - What exists: scripts/carrier-test.sh (CI job `carrier`), deploy/server-test/carrier.py (plays a mobile carrier: delay, speed, losses; netem is not in every kernel), `lan.sh carrier on|off`. 8/05 is split: 05a this, 05b real carriers.
@@ -60,7 +60,7 @@ Older notes: docs/history/phase-0.md, docs/history/phase-1.md, docs/history/phas
 - Next step will use: docs/pilot.md. **01b to 05b touch real machines: begin only with the owner's approval in that session.**
 - Run: `scripts/carrier-test.sh` (about 5 minutes; `long` for good numbers; removes nothing)
 - Decision: none; QUIC for the relay was tried and rejected, see below.
-- Open/problem: the numbers are from one machine and a played carrier. The disk of a session holds about eight runs of the tests with server-lib.sh. The repository is still public.
+- Open/problem: the numbers are from one machine and a played carrier. The repository is still public.
 
 ### phase-8/04a-rehearsal — done (c44de0a)
 - What exists: scripts/drill-test.sh (CI job `drill`; `300s` for the times of real clients), a name server that keeps addresses too long and `dns.json` for changed records in internet.py; `pair`, `first_site`, `limits` and others moved from the tests of 02a and 03a to server-lib.sh. 8/04 is split: 04a this, 04b the real drill.

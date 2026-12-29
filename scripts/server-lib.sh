@@ -4,7 +4,7 @@
 # (deploy/server-test). The name servers, Cloudflare and Let's Encrypt are
 # played there under their real names, so a deployment is the one that "peergate init"
 # makes; only the test CA is added to Traefik. The caller sets: name.
-# Nothing is removed: at the end the containers are stopped, with the command to remove them.
+# At the end the containers are removed; after a failure or with KEEP=1 they are only stopped.
 log=/tmp/$name.log
 domain=netbird.pilot.test
 url=https://$domain
@@ -34,10 +34,7 @@ die() {
   exit 1
 }
 . scripts/lib.sh
-finish() {
-  dc stop -t 2 >>"$log" 2>&1 || true
-  echo "$name: stopped; to remove its containers: docker rm -fv \$(docker ps -aq --filter label=com.docker.compose.project=$project)"
-}
+finish() { put_away $? "$name"; }
 on() { dc exec -T "$host" "$@"; }
 peergate() { on peergate "$@" >"$work/said" 2>&1 && cat "$work/said" >>"$log" || { cat "$work/said" >>"$log"; return 1; }; }
 says() { # says TEXT ARGS...: whatever the exit code is
@@ -246,8 +243,10 @@ prepare_site() { # before "machines"
   cache=data/cache/netbird_${NETBIRD_VERSION}_linux_$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/').tar.gz
   mkdir -p data/cache "$work/github"
   [ -s "$cache" ] || { curl -fsSL -o "$cache.part" "https://github.com/netbirdio/netbird/releases/download/v$NETBIRD_VERSION/${cache##*/}" 2>>"$log" && mv "$cache.part" "$cache"; } || die "download"
-  cp "$cache" "$work/github/"
-  docker run --rm --network none --entrypoint cat $tofu_image /usr/local/bin/tofu >"$work/tofu" 2>>"$log" || die "OpenTofu"
+  ln "$cache" "$work/github/"
+  cache=data/cache/tofu-${tofu_image##*:}
+  [ -s "$cache" ] || { docker run --rm --network none --entrypoint cat $tofu_image /usr/local/bin/tofu >"$cache.part" 2>>"$log" && chmod 755 "$cache.part" && mv "$cache.part" "$cache"; } || die "OpenTofu"
+  ln "$cache" "$work/tofu"
   dc build gateway >>"$log" 2>&1 || die "build"
 }
 # As the owner types it, with the token in the environment.

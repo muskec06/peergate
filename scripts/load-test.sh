@@ -7,7 +7,7 @@
 #   SERVER_CPUS=0         processors of the server; the clients get the others
 # A client takes about 20 MB with a plan, and 30 MB or more if everyone reaches
 # everyone. The clients are stopped if less than 2 GB of memory is left.
-# It removes nothing: at the end it stops its containers and says how to remove them.
+# At the end it removes its containers; after a failure or with KEEP=1 it only stops them.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -41,10 +41,10 @@ die() {
 . scripts/lib.sh
 serve='' guard=''
 finish() {
+  local code=$?
   [ -z "$guard" ] || kill "$guard" 2>>"$log" || true
   [ -z "$serve" ] || kill "$serve" 2>>"$log" || true
-  dc stop -t 2 >>"$log" 2>&1 || true
-  echo "load-test: stopped; to remove its containers: docker rm -fv \$(docker ps -aq --filter label=com.docker.compose.project=$project)"
+  put_away $code load-test
 }
 sql() { dc exec -T postgres psql -qAt -v ON_ERROR_STOP=1 -U netbird netbird "$@" 2>>"$log"; }
 now_ms() { date +%s%3N; }

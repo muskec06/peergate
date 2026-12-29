@@ -33,6 +33,18 @@ client_connected() {
   [ "$(dc exec -T "$1" netbird status --json 2>>"$log" | jq -r "$peer.status")" = Connected ]
 }
 
+# put_away EXIT-CODE NAME: the end of a test that has made containers of its own, in
+# "project". The images in a server of a test take more than 1 GB, so what passed goes,
+# with its volumes. After a failure, or with KEEP=1, all stays to be looked at.
+put_away() {
+  if [ "$1" = 0 ] && [ -z "${KEEP:-}" ]; then
+    dc down --volumes --timeout 2 >>"$log" 2>&1 || true
+  else
+    dc stop -t 2 >>"$log" 2>&1 || true
+    echo "$2: stopped, not removed; to remove its containers: docker rm -fv \$(docker ps -aq --filter label=com.docker.compose.project=$project)"
+  fi
+}
+
 # bootstrap BASE_URL: first admin, API token and setup key, without a browser.
 # Sets API_TOKEN and SETUP_KEY. The server needs NB_SETUP_PAT_ENABLED=true.
 bootstrap() {

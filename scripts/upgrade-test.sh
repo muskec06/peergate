@@ -2,8 +2,8 @@
 # Upgrades a deployment with data and connected clients from the NetBird version
 # before to the one in versions.env, and goes back with the backup. The servers
 # are containers with Docker inside, so everything is done as on a real server.
-# Command output: /tmp/upgrade-test.log. It removes nothing: at the end it stops
-# its containers and says how to remove them.
+# Command output: /tmp/upgrade-test.log. At the end it
+# removes its containers; after a failure or with KEEP=1 it only stops them.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -37,10 +37,7 @@ die() {
   exit 1
 }
 . scripts/lib.sh
-finish() {
-  dc stop -t 2 >>"$log" 2>&1 || true
-  echo "upgrade-test: stopped; to remove its containers: docker rm -fv \$(docker ps -aq --filter label=com.docker.compose.project=$project)"
-}
+finish() { put_away $? upgrade-test; }
 
 active=server
 on() { dc exec -T "$@"; } # on SERVER COMMAND...
@@ -97,8 +94,7 @@ if docker info --format '{{.DriverStatus}}' | grep -q containerd; then
   for i in "${common[@]}" "netbirdio/netbird-server:$NETBIRD_VERSION"; do
     docker image inspect "$i" >/dev/null 2>&1 || docker pull -q "$i" >>"$log" 2>&1 || die "pull $i"
   done
-  docker save "${common[@]}" "netbirdio/netbird-server:$NETBIRD_VERSION" -o "$work/images.tar"
-  for s in server spare; do on "$s" docker load -qi /work/images.tar >>"$log" 2>&1 & done
+  for s in server spare; do docker save "${common[@]}" "netbirdio/netbird-server:$NETBIRD_VERSION" | on "$s" docker load -q >>"$log" 2>&1 & done
   wait
 fi
 
