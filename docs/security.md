@@ -25,7 +25,8 @@ the primary, and take an alert about a server that became passive seriously.
 
 It is a member of the network until it is removed; its key works without a password.
 
-1. NetBird dashboard, Peers: delete the device. It is cut off within seconds.
+1. NetBird dashboard, Peers: delete the device. It is cut off within seconds. After a
+   restore or failover with an older backup it is allowed again: delete it once more.
 2. If a person was signed in on it: block the user, end their sessions, new password.
 3. If an administrator used it: treat it as a stolen token (below) and look for SSH keys
    to the servers on it. If the private backup key was on it: see "A backup".

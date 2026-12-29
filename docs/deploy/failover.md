@@ -40,7 +40,8 @@ loses every change since the newest backup.
    app), but only now, 2 minutes after the change. A site also needs its gateway back.
 6. Start the console here, it was lost with the primary, and the alerts with it:
    `systemctl enable --now peergate-serve`
-7. Tell the people who enrolled a device or changed a policy after the backup.
+7. Tell the people who enrolled a device or changed a policy after the backup. Delete
+   devices again that were deleted after it: the backup allows them once more.
 
 If something answers like NetBird but with an invalid certificate, neither server
 starts: renew that certificate or stop NetBird there.

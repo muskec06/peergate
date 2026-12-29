@@ -104,6 +104,20 @@ grep -qF 'enabled: "false" -> "true"' "$work/diff.txt" || die "a change by hand 
 apply || die "the third apply"
 unchanged "the change by hand is still there"
 
+# A site goes, and with it its groups, which the policies use until then.
+printf 'name: Short\ntags: [solar]\nlans: {plant: {cidr: 192.168.77.0/24}}\n' >"$work/plan/sites/short.yaml"
+apply || die "a new site"
+group pg/gateway/short >>"$log" || die "the new site has no group"
+"$work/peergate" key gateway short >/dev/null 2>>"$log" || die "a key for the new site"
+short=$(group pg/gateway/short | jq -r .id)
+api PUT "$nb/groups/$short" "{\"name\": \"pg/gateway/short\", \"peers\": [\"$peer\"]}" >>"$log" || die "could not add a member to the new site"
+mv "$work/plan/sites/short.yaml" "$work/short.yaml"
+apply || die "a site could not be taken out of the plan"
+unchanged "something of the site is left"
+! group pg/gateway/short >>"$log" || die "the group of the site is left"
+api GET "$nb/setup-keys" | jq -e 'all(.[]; .name | contains("gateway short") | not)' >>"$log" || die "the key of the site is left"
+is_member || die "the device of the site has lost its other group"
+
 [ "$(default_policy)" = "$default" ] || die "a policy outside the plan was changed"
 
 # Every change of NetBird's own log that belongs to the plan is in ours, too.

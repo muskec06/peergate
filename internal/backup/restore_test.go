@@ -228,6 +228,15 @@ func TestRestoreReplaces(t *testing.T) {
 	}
 
 	h.failOn = ""
+	// The timer for "peergate start" goes on meanwhile. It must not find an active
+	// server after the old containers are gone and before the data is there.
+	o.Docker = func(ctx context.Context, in io.Reader, w io.Writer, args ...string) error {
+		a, _, err := deploy.LoadActivation(o.Dir)
+		if gone := !slices.Contains(h.containers, "old"); gone && err == nil && a.Active {
+			t.Errorf("the server is active during: docker %s", strings.Join(args, " "))
+		}
+		return h.docker(ctx, in, w, args...)
+	}
 	c, err := Restore(t.Context(), o)
 	if err != nil {
 		t.Fatal(err)

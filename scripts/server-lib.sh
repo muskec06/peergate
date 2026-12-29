@@ -1,8 +1,9 @@
 # shellcheck shell=bash
-# Shared by scripts/server-test.sh, standby-test.sh, site-test.sh, drill-test.sh and carrier-test.sh: bare servers in a small
-# internet of their own (deploy/server-test). The name servers, Cloudflare and Let's
-# Encrypt are played there under their real names, so a deployment is the one that
-# "peergate init" makes; only the test CA is added to Traefik. The caller sets: name.
+# Shared by scripts/server-test.sh, standby-test.sh, site-test.sh, drill-test.sh,
+# carrier-test.sh and rollout-test.sh: bare servers in a small internet of their own
+# (deploy/server-test). The name servers, Cloudflare and Let's Encrypt are
+# played there under their real names, so a deployment is the one that "peergate init"
+# makes; only the test CA is added to Traefik. The caller sets: name.
 # Nothing is removed: at the end the containers are stopped, with the command to remove them.
 log=/tmp/$name.log
 domain=netbird.pilot.test
@@ -18,7 +19,7 @@ export TEST_WORK=$work DNS_TOKEN DNS_TOKEN2 TEST_BUILD_NETWORK=${HTTPS_PROXY:+ho
 [ -n "${CHROMIUM:-}" ] || [ ! -x /opt/pw-browsers/chromium ] || export CHROMIUM=/opt/pw-browsers/chromium
 host=server # which one "on", "peergate" and all others below mean
 
-dc() { docker compose -p "$project" -f deploy/server-test/machines.yml --profile devices --profile standby --profile site --profile carrier "$@"; }
+dc() { docker compose -p "$project" -f deploy/server-test/machines.yml --profile devices --profile standby --profile site --profile carrier --profile crowd "$@"; }
 step() { echo "$name: ${SECONDS}s $*"; echo "== $*" >>"$log"; }
 tell() { echo "$name:   $*" | tee -a "$log"; }
 die() {
@@ -56,7 +57,7 @@ machines() {
   make_certificate "$work/internet" api.cloudflare.com acme-v02.api.letsencrypt.org pebble smtp.pilot.test github.com release-assets.githubusercontent.com
   chmod 644 "$work/internet/privkey.pem" # a test key, read by other users in the containers
   cp "$work/ca.pem" "$work/pebble-ca.pem"
-  printf 'nameserver 1.1.1.1\nnameserver 1.0.0.1\n' | tee "$work"/resolv-{server,standby,gateway,a,b}.conf >/dev/null
+  printf 'nameserver 1.1.1.1\nnameserver 1.0.0.1\n' | tee "$work"/resolv-{server,standby,gateway,a,b,crowd}.conf >/dev/null
   [ -z "${CARELESS:-}" ] || echo "nameserver 1.1.1.2" >"$work/resolv-b.conf" # see internet.py
   # Certificates for 20 days: Traefik has to renew those at its next start.
   jq -n '{pebble: {listenAddress: "0.0.0.0:14000", managementListenAddress: "0.0.0.0:15000",

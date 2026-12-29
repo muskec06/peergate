@@ -108,7 +108,47 @@ func (p *Plan) Apply(ctx context.Context, o ApplyOptions) error {
 	if err := sameChanges(d.Changes, shown.Bytes()); err != nil {
 		return err
 	}
+	if err := deleteKeys(ctx, o.Client, d.Changes, o.Log); err != nil {
+		return err
+	}
 	return tofu(o.Log, "apply", "-no-color", planName)
+}
+
+// deleteKeys deletes the setup keys that peergate has made for the groups that go.
+// NetBird does not delete a group while a key names it, not even a key that is used
+// up or revoked. The devices that joined with a key stay.
+func deleteKeys(ctx context.Context, c *netbird.Client, changes []Change, log io.Writer) error {
+	gone := func(name string) bool {
+		return slices.ContainsFunc(changes, func(c Change) bool { return c.Action == Remove && c.Kind == kindGroup && c.Name == name })
+	}
+	groups, err := c.ListGroups(ctx)
+	if err != nil {
+		return err
+	}
+	var ids []string
+	for _, g := range groups {
+		if gone(g.Name) {
+			ids = append(ids, g.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	keys, err := c.ListSetupKeys(ctx)
+	if err != nil {
+		return err
+	}
+	for _, k := range keys {
+		// Keys of others are not ours to delete; NetBird then names them in its error.
+		if !strings.HasPrefix(k.Name, KeyPrefix) || !slices.ContainsFunc(k.AutoGroups, func(id string) bool { return slices.Contains(ids, id) }) {
+			continue
+		}
+		if err := c.DeleteSetupKey(ctx, k.ID); err != nil {
+			return err
+		}
+		fmt.Fprintf(log, "deleted the setup key %q\n", k.Name)
+	}
+	return nil
 }
 
 // sameChanges checks that a plan of OpenTofu, as JSON, does what the diff says.

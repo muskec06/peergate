@@ -51,6 +51,10 @@ enrolled; later every device would get a new address.
 | `tag:solar`, `site:*` | the LANs of all sites with a tag, of all sites |
 | `gateway:konya`, `gateway:*` | the gateways themselves, for example for SSH |
 
+Taking out a site also deletes the setup keys that peergate has made for it, because
+NetBird keeps a group as long as a key names it. Delete a key made in the dashboard
+for such a group yourself. The devices stay, without the rights of the group.
+
 Renaming a site file is a new site: the old one is removed and its gateways have
 to join the new group. Change `name:` instead, which is only a description.
 

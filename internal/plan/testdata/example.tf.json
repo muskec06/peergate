@@ -5,30 +5,57 @@
   "resource": {
     "netbird_group": {
       "device_konya_plant_inverter-1": {
+        "lifecycle": {
+          "create_before_destroy": true
+        },
         "name": "pg/site/konya/plant/inverter-1"
       },
       "device_konya_plant_inverter-2": {
+        "lifecycle": {
+          "create_before_destroy": true
+        },
         "name": "pg/site/konya/plant/inverter-2"
       },
       "gateway_ankara-site-2": {
+        "lifecycle": {
+          "create_before_destroy": true
+        },
         "name": "pg/gateway/ankara-site-2"
       },
       "gateway_konya": {
+        "lifecycle": {
+          "create_before_destroy": true
+        },
         "name": "pg/gateway/konya"
       },
       "role_admins": {
+        "lifecycle": {
+          "create_before_destroy": true
+        },
         "name": "pg/role/admins"
       },
       "role_engineers": {
+        "lifecycle": {
+          "create_before_destroy": true
+        },
         "name": "pg/role/engineers"
       },
       "role_monitoring": {
+        "lifecycle": {
+          "create_before_destroy": true
+        },
         "name": "pg/role/monitoring"
       },
       "site_ankara-site-2": {
+        "lifecycle": {
+          "create_before_destroy": true
+        },
         "name": "pg/site/ankara-site-2"
       },
       "site_konya": {
+        "lifecycle": {
+          "create_before_destroy": true
+        },
         "name": "pg/site/konya"
       }
     },

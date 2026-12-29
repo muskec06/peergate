@@ -161,6 +161,15 @@ services:
     stop_signal: SIGKILL
     command: [sleep, infinity]
 
+  crowd: # many devices, see crowd.sh
+    image: netbirdio/netbird:${NETBIRD_VERSION}
+    profiles: [crowd]
+    init: true
+    entrypoint: [sleep, infinity]
+    stop_signal: SIGKILL
+    environment: {SSL_CERT_FILE: /work/trust.pem}
+    volumes: ["./crowd.sh:/crowd.sh:ro", "${TEST_WORK}:/work:ro", "${TEST_WORK}/resolv-crowd.conf:/etc/resolv.conf"]
+
 # Made by the script, and the same for all runs: what is left of an earlier run would
 # otherwise hold the addresses.
 networks:

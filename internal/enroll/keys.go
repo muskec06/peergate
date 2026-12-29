@@ -23,7 +23,7 @@ const (
 )
 
 // ownKey begins the names of all keys that peergate made.
-const ownKey = "peergate "
+const ownKey = plan.KeyPrefix
 
 var (
 	ErrNoGroup = errors.New("NetBird has no such group; is the network plan applied?")

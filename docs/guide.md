@@ -101,6 +101,7 @@ As root on the server:
 ## Then
 - The standby server: [deploy/install.md](deploy/install.md), "With a standby". Practise
   the change-over once while nobody depends on it: [deploy/failover.md](deploy/failover.md).
+- All other sites and people, the handover and a calendar: [deploy/rollout.md](deploy/rollout.md).
 - What to do if something breaks: [emergencies.md](emergencies.md); if something is stolen:
   [security.md](security.md).
 - A new version of peergate or NetBird: [deploy/upgrade.md](deploy/upgrade.md).

@@ -19,6 +19,9 @@ const (
 // The plan does not touch objects with other names.
 const NamePrefix = "pg/"
 
+// KeyPrefix begins the names of all setup keys that peergate made.
+const KeyPrefix = "peergate "
+
 // Beginnings of the names of one kind, followed by the ID.
 const (
 	RolePrefix    = NamePrefix + "role/"
@@ -57,9 +60,11 @@ func (e *export) add(kind, key string, attributes object) {
 func ref(kind, key string) string { return "${" + kind + "." + key + ".id}" }
 
 // group adds a group and returns a reference to it. Its members are not in the
-// plan: devices join when they are enrolled.
+// plan: devices join when they are enrolled. NetBird does not delete a group that a
+// policy still uses, so the policies have to change first. That is the order for
+// what is created before something is destroyed.
 func (e *export) group(key, name string) string {
-	e.add("netbird_group", key, object{"name": name})
+	e.add("netbird_group", key, object{"name": name, "lifecycle": object{"create_before_destroy": true}})
 	return ref("netbird_group", key)
 }
 

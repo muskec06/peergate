@@ -1,11 +1,11 @@
-# 06 — Rollout in groups
+# 06b — Rollout in groups
 
 **Goal:** All sites and people are in the network, and the owner runs it alone.
 
 **The owner approves in this session:** each group before it begins, by name.
 **The owner provides:** the order of the sites and people, and who answers questions.
 
-**To do**
+**To do** (tried in 06a with played sites: scripts/rollout-test.sh; the way is in docs/deploy/rollout.md)
 - Groups that grow, about 5, 20, 100, the rest; at least two working days between them, and a list per group of what must work.
 - Stop if a problem is open that is not understood, if a server is above half of its processor or memory, or if alerts are ignored because there are too many.
 - After each group: devices missing, share of relayed traffic, time of `plan apply`; compare with docs/deploy/sizing.md.

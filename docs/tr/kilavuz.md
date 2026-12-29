@@ -102,6 +102,7 @@ uyarısı gönderin.
 ## Sonra
 - Yedek sunucu: [../deploy/install.md](../deploy/install.md), "With a standby". Kimse ağa
   bağımlı değilken bir kez geçişi deneyin: [../deploy/failover.md](../deploy/failover.md).
+- Diğer sahalar ve kişiler, devir teslim ve takvim: [../deploy/rollout.md](../deploy/rollout.md).
 - peergate ya da NetBird'ün yeni sürümü: [../deploy/upgrade.md](../deploy/upgrade.md).
 - Bir şey çalınırsa: [../security.md](../security.md). Diğer aksaklıklar:
   [acil-durumlar.md](acil-durumlar.md).

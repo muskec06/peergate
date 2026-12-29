@@ -116,7 +116,9 @@ func WriteFile(dir, name string, data []byte) error {
 // Rebuild makes a deployment in dir, which must be empty, from the files of an
 // earlier one. Only the secrets, the certificate and the choices in peergate.json
 // are taken over. Everything that says what runs is rendered anew, because a
-// backup does not prove who made it.
+// backup does not prove who made it. Until SaveActivation says otherwise the server
+// is not the active one: the timer for "peergate start" must not start NetBird
+// before the data is there.
 func Rebuild(dir string, files map[string][]byte) error {
 	var info Info
 	if err := json.Unmarshal(files[infoName], &info); err != nil {
@@ -132,6 +134,9 @@ func Rebuild(dir string, files map[string][]byte) error {
 		}
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	if err := WriteFile(dir, activationName, []byte("{\"active\":false}\n")); err != nil {
 		return err
 	}
 	if err := WriteFile(dir, SecretsName, files[SecretsName]); err != nil {

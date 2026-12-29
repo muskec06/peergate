@@ -354,17 +354,19 @@ func (o RestoreOptions) projectObjects(ctx context.Context) (containers, volumes
 	return strings.Fields(c.String()), strings.Fields(v.String()), err
 }
 
-// removeExisting deletes the containers and volumes of the project and moves
-// the deployment directory aside, because it may hold files of the user.
+// removeExisting moves the deployment directory aside, because it may hold files
+// of the user, and deletes the containers and volumes of the project. In this
+// order, or the timer for "peergate start" could make them again meanwhile.
 func (o RestoreOptions) removeExisting(ctx context.Context) (movedTo string, err error) {
-	if err := o.removeProject(ctx); err != nil {
+	if _, err := os.Stat(o.Dir); err == nil {
+		movedTo = o.Dir + ".replaced-" + o.Now().UTC().Format(timeLayout)
+		if err := os.Rename(o.Dir, movedTo); err != nil {
+			return "", err
+		}
+	} else if !errors.Is(err, fs.ErrNotExist) {
 		return "", err
 	}
-	if _, err := os.Stat(o.Dir); errors.Is(err, fs.ErrNotExist) {
-		return "", nil
-	}
-	movedTo = o.Dir + ".replaced-" + o.Now().UTC().Format(timeLayout)
-	return movedTo, os.Rename(o.Dir, movedTo)
+	return movedTo, o.removeProject(ctx)
 }
 
 // removeProject works by label, so it needs no Compose file. Networks stay;
