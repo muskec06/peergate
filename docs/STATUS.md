@@ -48,11 +48,11 @@ Older notes: docs/history/phase-0.md, docs/history/phase-1.md, docs/history/phas
 ### phase-8/07-fault-injection — done (c3a7c44)
 - What exists: scripts/fault-test.sh (CI job `fault`; a docker that kills peergate at command N), `deploy.Lock`/`TryLock` (flock on the deployment directory), `Activation.Unfinished`, `removeAbandoned` in restore.go.
 - Found and corrected: `peergate stop` while the timer looked for the other server: NetBird started again after it. A killed restore could be started with an empty database (`start --activate`). A lost SSH connection ended a failover or restore halfway. Killed runs left decrypted files and a database with the whole network. A stop could be lost in a power cut.
-- Measured: 102 moments, always right after the same command again; a failover never broke anything there, also before.
+- Measured: about 100 moments, always right after the same command again; a failover never broke anything there, also before.
 - Next step will use: docs/pilot.md. **01b to 06b touch real machines: begin only with the owner's approval in that session.** Without servers, offered to the owner: new versions (NetBird 0.86.1, Traefik 3.8, OpenTofu 1.13.14), a weekly scan of images and versions, more tests of the CLI.
 - Run: `scripts/fault-test.sh` (about 6 minutes; `scripts/fault-test.sh 7 20` only these commands, 1 minute)
 - Decision: D-053.
-- Open/problem: not covered: a full or broken disk. That a decision survives a power cut (fsync of the directory) is not tested. The repository is still public.
+- Open/problem: an empty `.peergate-restore-*` stays for an hour after a killed run, on purpose. Not covered: a full or broken disk. That a decision survives a power cut (fsync of the directory) is not tested. The repository is still public.
 
 ### phase-8/06a-rehearsal — done (3d01fbe)
 - What exists: scripts/rollout-test.sh (CI job `rollout`), deploy/server-test/crowd.sh (many clients in one container), docs/deploy/rollout.md (list per group, when to stop, way back, handover, calendar). 8/06 is split: 06a this, 06b real.

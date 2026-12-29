@@ -73,7 +73,9 @@ func abandoned(dir string) bool {
 }
 
 // removeAbandoned deletes what killed runs have left: a copy of the network in a
-// temporary database, and the decrypted files in parent.
+// temporary database, and the decrypted files in parent. Docker may still be making
+// that database, so the empty directory stays for an hour: by it the next look, for
+// example at the end of this run, knows whose the database is.
 func (o RestoreOptions) removeAbandoned(ctx context.Context, parent string) {
 	var out strings.Builder
 	// If this fails, so will the run itself.
@@ -87,8 +89,12 @@ func (o RestoreOptions) removeAbandoned(ctx context.Context, parent string) {
 	}
 	dirs, _ := filepath.Glob(filepath.Join(parent, unpackPattern))
 	for _, dir := range dirs {
-		if abandoned(dir) {
-			os.RemoveAll(dir)
+		if !abandoned(dir) {
+			continue
+		}
+		removeLeftovers(dir, "*")
+		if st, err := os.Stat(dir); err == nil && time.Since(st.ModTime()) > time.Hour {
+			os.Remove(dir)
 		}
 	}
 }
@@ -168,6 +174,7 @@ func Verify(ctx context.Context, o RestoreOptions) (Content, error) {
 		return Content{}, err
 	}
 	o.removeAbandoned(ctx, os.TempDir())
+	defer o.removeAbandoned(context.WithoutCancel(ctx), os.TempDir())
 	u, err := unpack(o.File, key, os.TempDir())
 	if err != nil {
 		return Content{}, err
@@ -292,6 +299,7 @@ func Restore(ctx context.Context, o RestoreOptions) (c Content, err error) {
 		return c, err
 	}
 	o.removeAbandoned(ctx, filepath.Dir(o.Dir))
+	defer o.removeAbandoned(context.WithoutCancel(ctx), filepath.Dir(o.Dir))
 	u, err := unpack(o.File, key, filepath.Dir(o.Dir))
 	if err != nil {
 		return c, err

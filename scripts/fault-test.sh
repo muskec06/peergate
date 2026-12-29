@@ -28,7 +28,8 @@ if [ "\$n" = "\${FAULT_AT:-0}" ]; then
   echo "\$*" >"\$FAULT_COUNT.command"
   if [ "\$FAULT_HOW" = during ]; then
     exec 3<&0
-    $real_docker "\$@" <&3 &
+    # On a busy machine a new container can appear while the next peergate runs.
+    ([ "\$1" != run ] || sleep 3; exec $real_docker "\$@" <&3) &
     sleep 0.1
   fi
   if [ "\$FAULT_HOW" = hangup ]; then
@@ -97,7 +98,7 @@ fail_failover() { # SERVER ADDRESS AT HOW; returns 1 if there are fewer commands
   jq -e 'any(.name == "in the backup")' <<<"$got" >/dev/null || bad "$s" "NetBird does not answer with the data of the backup"
   id=$(deployment "$s" ps -q postgres)
   [ -z "$(sql "$id" postgres "select datname from pg_database where datname like '%incoming'")" ] || bad "$s" "unfinished databases stay"
-  [ -z "$(find "$work/$s" -maxdepth 1 -name '.peergate-restore-*')" ] || bad "$s" "decrypted files stay"
+  [ -z "$(find "$work/$s" -maxdepth 1 -name '.peergate-restore-*' ! -empty)" ] || bad "$s" "decrypted files stay"
   on "$s" stop || bad "$s" "stop"
 }
 
@@ -119,7 +120,7 @@ fail_restore() { # SERVER - AT HOW
   id=$(deployment "$s" ps -q postgres)
   for _ in $(seq 60); do got=$(sql "$id" netbird "select count(*) from groups where name = 'in the backup'") && break; sleep 0.25; done
   [ "$got" = 1 ] || bad "$s" "the data is not there"
-  [ -z "$(find "$(dirname "$work/$s")" -maxdepth 1 -name '.peergate-restore-*')" ] || bad "$s" "decrypted files stay"
+  [ -z "$(find "$(dirname "$work/$s")" -maxdepth 1 -name '.peergate-restore-*' ! -empty)" ] || bad "$s" "decrypted files stay"
   ! docker ps -a --filter label=peergate.verify --format '{{.Label "peergate.verify"}} ' | grep -q "^ \|$(dirname "$work/$s")/" || bad "$s" "the temporary database stays"
 }
 

@@ -223,8 +223,8 @@ func TestRestoreReplaces(t *testing.T) {
 	if !slices.Equal(h.volumes, []string{"old"}) || !exists(filepath.Join(o.Dir, "notes")) {
 		t.Errorf("the old deployment was touched: volumes %v", h.volumes)
 	}
-	if last := h.calls[len(h.calls)-1]; last != "rm --force --volumes temporary" {
-		t.Errorf("temporary container not removed, last call: %s", last)
+	if !slices.Contains(h.calls, "rm --force --volumes temporary") {
+		t.Errorf("temporary container not removed: %v", h.calls)
 	}
 
 	h.failOn = ""
@@ -232,7 +232,8 @@ func TestRestoreReplaces(t *testing.T) {
 	// server after the old containers are gone and before the data is there.
 	o.Docker = func(ctx context.Context, in io.Reader, w io.Writer, args ...string) error {
 		a, _, err := deploy.LoadActivation(o.Dir)
-		if gone := !slices.Contains(h.containers, "old"); gone && err == nil && a.Active {
+		last := strings.Contains(strings.Join(args, " "), verifyLabel) // looks for leftovers, at the end too
+		if gone := !slices.Contains(h.containers, "old"); gone && !last && err == nil && a.Active {
 			t.Errorf("the server is active during: docker %s", strings.Join(args, " "))
 		}
 		return h.docker(ctx, in, w, args...)
@@ -272,7 +273,7 @@ func TestVerify(t *testing.T) {
 	if len(h.loaded) != 3 || h.loaded["temporary/netbird"] != "PGDMPnetbird" {
 		t.Errorf("loaded %v", h.loaded)
 	}
-	if !strings.Contains(h.calls[1], "--network=none") || h.calls[len(h.calls)-1] != "rm --force --volumes temporary" {
+	if !strings.Contains(h.calls[1], "--network=none") || !slices.Contains(h.calls, "rm --force --volumes temporary") {
 		t.Errorf("calls %v", h.calls)
 	}
 }
@@ -301,12 +302,28 @@ func TestRemoveAbandoned(t *testing.T) {
 		}
 		return nil
 	}}
+	for _, dir := range []string{dead, alive} {
+		if err := os.WriteFile(filepath.Join(dir, "000"), []byte("secret"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	o.removeAbandoned(t.Context(), parent)
-	if exists(dead) || !exists(alive) {
-		t.Errorf("dead %v, alive %v", exists(dead), exists(alive))
+	if exists(filepath.Join(dead, "000")) || !exists(filepath.Join(alive, "000")) {
+		t.Error("the files of the killed run stay, or those of the other one are gone")
 	}
 	if !slices.Equal(removed, []string{"rm --force --volumes c1", "rm --force --volumes c4"}) {
 		t.Errorf("removed %v", removed)
+	}
+	// Its database can appear late, so the directory goes only after an hour.
+	if !exists(dead) {
+		t.Error("nothing tells whose a late database is")
+	}
+	old := time.Now().Add(-2 * time.Hour)
+	if err := os.Chtimes(dead, old, old); err != nil {
+		t.Fatal(err)
+	}
+	if o.removeAbandoned(t.Context(), parent); exists(dead) || !exists(alive) {
+		t.Errorf("after an hour: dead %v, alive %v", exists(dead), exists(alive))
 	}
 }
 

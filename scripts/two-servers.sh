@@ -39,6 +39,9 @@ cleanup() {
       [ ! -f "$work/$s/docker-compose.yml" ] || deployment "$s" --profile active down -v
     done
     docker network rm "peergate-$name-net1" "peergate-$name-net2"
+    # What a failed fault-test.sh has left: temporary databases of runs in its directory.
+    [ "$name" != fault ] || docker ps -a --filter label=peergate.verify --format '{{.ID}} {{.Label "peergate.verify"}}' |
+      awk -v dir="$work/" 'index($2, dir) == 1 {print $1}' | xargs -r docker rm -fv
     [ "$name" != fault ] || for i in {1..5}; do docker network rm "peergate-fault-r${i}_edge" "peergate-fault-r${i}_db"; done
   } >>"$log" 2>&1 || true
   # The containers that play the servers write as root.
