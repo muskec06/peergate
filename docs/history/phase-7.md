@@ -12,6 +12,15 @@
 
 ## Handover notes
 
+### phase-7/03b-upgrades — done (1607d5d)
+- What exists: `peergate upgrade` (internal/cli/upgrade.go, `deploy.PlanUpgrade`, `deploy.Upgrade`, `deploy.OlderVersion`), docs/deploy/upgrade.md, scripts/upgrade-test.sh (CI job `upgrade`), deploy/upgrade-test/machines.yml (servers with Docker inside).
+- Measured 0.85.2 -> 0.86.0: API after 3 s, both clients (old and new version) after 6 s; back with the old peergate and the backup: API after 18 s, clients after 22 s.
+- Next step will use: machines.yml if the load test needs a server of its own.
+- Run: `scripts/upgrade-test.sh` (removes nothing, prints the command for it)
+- Decision: D-046.
+- Fixed on the way: serve-test failed at times on CI, because the browser asked while the test restarts peergate (web/e2e/watch-site.mjs).
+- Open/problem: NetBird 0.86.1 appeared on 2026-12-28, not taken yet (05-gate decides). Tested only on an empty server: going back with `--replace` on the same one is covered by install-test without a version change.
+
 ### phase-7/02b-emergencies — done (52105e5)
 - What exists: docs/guide.md followed on five bare Debian containers (server with Docker inside, computer, gateway, notebook, device): parts 2 to 6 work, the device answers 2 s after the notebook joined, also without the policy "Default"; the server came back by its timer 82 s after a reboot. docs/emergencies.md, docs/tr/, docs/pilot.md; `ownDB` (internal/cli/db.go).
 - Next step will use: `scripts/release.sh` archives, as unpacked in this trial.

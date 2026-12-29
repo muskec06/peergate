@@ -4,8 +4,8 @@ Each session does the first "pending" or "partial" step in the table below.
 Rules: CLAUDE.md -> "Session routine". When a phase ends, its gate step puts
 the next phase's table here.
 
-**Next step:** phase-8/01-primary
-**Report counter:** 0/4 completed steps (interim report at 4; phase report at phase end)
+**Next step:** phase-8/01b-primary (waits for the owner's server; needs approval in that session)
+**Report counter:** 1/4 completed steps (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-28-phase-7-phase-end.md
 **Completed phases:** 0, 1, 2, 3, 4, 5, 6, 7
 
@@ -27,7 +27,7 @@ the next phase's table here.
 
 | Step | Status | Commit |
 | --- | --- | --- |
-| [01a-rehearsal](steps/phase-8/01a-rehearsal.md) | pending | |
+| [01a-rehearsal](steps/phase-8/01a-rehearsal.md) | done | e21f28c |
 | [01b-primary](steps/phase-8/01b-primary.md) | pending | |
 | [02-standby](steps/phase-8/02-standby.md) | pending | |
 | [03-first-site](steps/phase-8/03-first-site.md) | pending | |
@@ -38,6 +38,14 @@ the next phase's table here.
 ## Handover notes (last 3)
 
 Older notes: docs/history/phase-0.md, docs/history/phase-1.md, docs/history/phase-2.md, docs/history/phase-3.md, docs/history/phase-4.md, docs/history/phase-5.md, docs/history/phase-6.md, docs/history/phase-7.md
+
+### phase-8/01a-rehearsal — done (e21f28c)
+- What exists: scripts/server-test.sh (CI job `server`), deploy/server-test/ (internet.py plays 1.1.1.1, Cloudflare and Let's Encrypt with Pebble behind it), web/e2e/dashboard.mjs. 8/01 is split: 01a this, 01b the real server.
+- Passed: certificates 9 s after the right token, a wrong token is seen in the log, renewal, verified backup, two devices with the second relay missing, the return after a reboot, every dashboard click of the documents.
+- Corrected: the tour at the first login ("Skip to Dashboard"), "Access Control, Policies", "Users, Service Users".
+- Next step will use: docs/pilot.md and docs/guide.md. **01b touches a real server: begin only with the owner's approval in that session.**
+- Run: `scripts/server-test.sh` (removes nothing, prints the command for it; the network peergate-server-test stays)
+- Open/problem: not covered: the real rules of Cloudflare and Let's Encrypt, a provider's firewall, SSH, kernel WireGuard. The repository is still public.
 
 ### phase-7/05-gate — done (1a9382d)
 - What exists: docs/steps/phase-8/ (six steps; each names what the owner approves, provides, and the way back), the phase-end report.
@@ -53,15 +61,6 @@ Older notes: docs/history/phase-0.md, docs/history/phase-1.md, docs/history/phas
 - Run: `scripts/load-test.sh 300` (it stops the clients if less than 2 GB of memory is left; the first version filled this machine up)
 - Decision: D-047.
 - Open/problem: 500 of the 1000 were rows without a connection; TLS, Traefik and relay traffic were not part of it (pilot).
-
-### phase-7/03b-upgrades — done (1607d5d)
-- What exists: `peergate upgrade` (internal/cli/upgrade.go, `deploy.PlanUpgrade`, `deploy.Upgrade`, `deploy.OlderVersion`), docs/deploy/upgrade.md, scripts/upgrade-test.sh (CI job `upgrade`), deploy/upgrade-test/machines.yml (servers with Docker inside).
-- Measured 0.85.2 -> 0.86.0: API after 3 s, both clients (old and new version) after 6 s; back with the old peergate and the backup: API after 18 s, clients after 22 s.
-- Next step will use: machines.yml if the load test needs a server of its own.
-- Run: `scripts/upgrade-test.sh` (removes nothing, prints the command for it)
-- Decision: D-046.
-- Fixed on the way: serve-test failed at times on CI, because the browser asked while the test restarts peergate (web/e2e/watch-site.mjs).
-- Open/problem: NetBird 0.86.1 appeared on 2026-12-28, not taken yet (05-gate decides). Tested only on an empty server: going back with `--replace` on the same one is covered by install-test without a version change.
 
 ## Tried and rejected
 - (nothing yet)
