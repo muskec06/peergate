@@ -5,8 +5,8 @@ Rules: CLAUDE.md -> "Session routine". When a phase ends, its gate step puts
 the next phase's table here.
 
 **Next step:** phase-8/01b-primary (waits for the owner's server; needs approval in that session)
-**Report counter:** 3/4 completed steps (interim report at 4; phase report at phase end)
-**Last report:** docs/reports/2026-12-28-phase-7-phase-end.md
+**Report counter:** 0/4 completed steps (interim report at 4; phase report at phase end)
+**Last report:** docs/reports/2026-12-29-phase-8-interim.md
 **Completed phases:** 0, 1, 2, 3, 4, 5, 6, 7
 
 ## Phases
@@ -33,7 +33,7 @@ the next phase's table here.
 | [02b-standby](steps/phase-8/02b-standby.md) | pending | |
 | [03a-rehearsal](steps/phase-8/03a-rehearsal.md) | done | 3dc2fe7 |
 | [03b-first-site](steps/phase-8/03b-first-site.md) | pending | |
-| [04a-rehearsal](steps/phase-8/04a-rehearsal.md) | pending | |
+| [04a-rehearsal](steps/phase-8/04a-rehearsal.md) | done | c44de0a |
 | [04b-failover-drill](steps/phase-8/04b-failover-drill.md) | pending | |
 | [05-mobile-relay](steps/phase-8/05-mobile-relay.md) | pending | |
 | [06-rollout](steps/phase-8/06-rollout.md) | pending | |
@@ -41,6 +41,15 @@ the next phase's table here.
 ## Handover notes (last 3)
 
 Older notes: docs/history/phase-0.md, docs/history/phase-1.md, docs/history/phase-2.md, docs/history/phase-3.md, docs/history/phase-4.md, docs/history/phase-5.md, docs/history/phase-6.md, docs/history/phase-7.md
+
+### phase-8/04a-rehearsal — done (c44de0a)
+- What exists: scripts/drill-test.sh (CI job `drill`; `300s` for the times of real clients), a name server that keeps addresses too long and `dns.json` for changed records in internet.py; `pair`, `first_site`, `limits` and others moved from the tests of 02a and 03a to server-lib.sh. 8/04 is split: 04a this, 04b the real drill.
+- Measured: the devices are back 5 to 7 minutes after the DNS change, because the NetBird client keeps the address of its server for 5 minutes; failover-test.sh could not see that (hosts file). Table in docs/deploy/failover.md; `peergate failover` says it, too.
+- Corrected documents: after a failover the console and the alerts have to be started on the new server, and be prepared there before; a client that is started again after the DNS change is back at once.
+- Next step will use: docs/pilot.md. **01b to 04b touch real machines: begin only with the owner's approval in that session.**
+- Run: `scripts/drill-test.sh` (267 s; removes nothing; not at the same time as the other tests with server-lib.sh)
+- Decision: D-050.
+- Open/problem: not covered: phones in a mobile network, a real heartbeat service, connections that were quiet for 15 minutes. The repository is still public.
 
 ### phase-8/03a-rehearsal — done (3dc2fe7)
 - What exists: scripts/site-test.sh (CI job `site`), deploy/server-test/lan.sh and new machines (site and home behind routers), GitHub played in internet.py; console, mail and SSH helpers moved from standby-test.sh to server-lib.sh. 8/03 is split: 03a this, 03b the real site.
@@ -59,14 +68,6 @@ Older notes: docs/history/phase-0.md, docs/history/phase-1.md, docs/history/phas
 - Run: `scripts/standby-test.sh` (134 s; not at the same time as server-test.sh; removes nothing)
 - Decision: D-048.
 - Open/problem: not covered: a real mail provider (spam folder), provider firewalls, two real networks. The repository is still public.
-
-### phase-8/01a-rehearsal — done (e21f28c)
-- What exists: scripts/server-test.sh (CI job `server`), deploy/server-test/ (internet.py plays 1.1.1.1, Cloudflare and Let's Encrypt with Pebble behind it), web/e2e/dashboard.mjs. 8/01 is split: 01a this, 01b the real server.
-- Passed: certificates 9 s after the right token, a wrong token is seen in the log, renewal, verified backup, two devices with the second relay missing, the return after a reboot, every dashboard click of the documents.
-- Corrected: the tour at the first login ("Skip to Dashboard"), "Access Control, Policies", "Users, Service Users".
-- Next step will use: docs/pilot.md and docs/guide.md. **01b touches a real server: begin only with the owner's approval in that session.**
-- Run: `scripts/server-test.sh` (removes nothing, prints the command for it; the network peergate-server-test stays)
-- Open/problem: not covered: the real rules of Cloudflare and Let's Encrypt, a provider's firewall, SSH, kernel WireGuard. The repository is still public.
 
 ## Tried and rejected
 - (nothing yet)

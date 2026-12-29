@@ -11,7 +11,7 @@ would have cost time on real servers. The real steps wait for the owner's server
 | 01a-rehearsal | e21f28c | First server: certificates, first login, backup, reboot |
 | 02a-rehearsal | 5455dac | Standby: copies over SSH, timers, console, mail; two checks repaired |
 | 03a-rehearsal | 3dc2fe7 | First site: plan, gateway, limits, outage; a cut line is noticed after 2 instead of 16 minutes |
-| 04a-rehearsal | @HASH@ | Failover drill with DNS, and the way back |
+| 04a-rehearsal | c44de0a | Failover drill with DNS, and the way back |
 
 ## Measurements
 | Metric | Value | Previous | Target |
