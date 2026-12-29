@@ -263,8 +263,13 @@ owner() { # what the command writes is in $work/said and in the log
 }
 gateway() { dc exec -T gateway "$@"; }
 key() { as_owner peergate key "$1" "$2" 2>>"$log" || die "key $1 $2"; } # a secret: not into the log
+overlay() { # overlay RANGE: what a person does in the dashboard
+  local account
+  account=$(api GET $url/api/accounts | jq -c '.[0]')
+  api PUT "$url/api/accounts/$(jq -r .id <<<"$account")" "$(jq -c --arg range "$1" '{settings: (.settings | .network_range = $range)}' <<<"$account")" >>"$log" || die "the network range"
+}
 first_site() { # the plan, and the gateway of its site
-  local account code
+  local code
   step "the plan, from the computer of the owner"
   cp -r examples/plan "$work/my-plan"
   mkdir "$work/old" && mv "$work"/my-plan/sites/*.yaml "$work/old/"
@@ -286,10 +291,10 @@ EOF
   grep -q 'organization.yaml:.*there is no site "konya"' "$work/said" || die "plan check: $(cat "$work/said")"
   sed -i 's|to: \[site:konya/.*|to: [site:izmir/plant/inverter]|' "$work/my-plan/organization.yaml"
   owner peergate plan check my-plan || die "plan check: $(cat "$work/said")"
+  overlay 100.93.0.0/16 # NetBird has chosen one by chance, which can be that of the plan
   owner peergate plan diff my-plan || true
-  grep -q 'the overlay is 100.92.0.0/16 in the plan and' "$work/said" || die "the other overlay is not noticed"
-  account=$(api GET $url/api/accounts | jq -c '.[0]') # what a person does in the dashboard
-  api PUT "$url/api/accounts/$(jq -r .id <<<"$account")" "$(jq -c '{settings: (.settings | .network_range = "100.92.0.0/16")}' <<<"$account")" >>"$log" || die "the network range"
+  grep -q 'the overlay is 100.92.0.0/16 in the plan and 100.93.0.0/16' "$work/said" || die "the other overlay is not noticed: $(tail -3 "$work/said")"
+  overlay 100.92.0.0/16
   owner peergate plan apply --state my-plan-state my-plan || true # it ends with 2: there is something to do
   ! grep -q 'the overlay is' "$work/said" || die "the overlay is still another"
   code=$(sed -n 's/.*--confirm \([0-9a-f]*\).*/\1/p' "$work/said")
