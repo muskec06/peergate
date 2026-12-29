@@ -4,6 +4,24 @@
 # what its argument says.
 set -e
 inside=eth0
+if [ "$1" = carrier ]; then
+  # In a running router: all packets between the LAN and the internet take the way over
+  # carrier0 (carrier.py). They come here twice, so the first time is not noted.
+  outside=$(ip -o -4 addr | awk '$4 ~ /^1\./ {print $2}')
+  inside=$(ip -o link | awk -F'[ @:]+' -v o="$outside" '$2 ~ /^eth/ && $2 != o {print $2}')
+  # "carrier on" or "carrier off"; a rule is only there once.
+  way() {
+    iptables -t raw -"$1" PREROUTING -i "$inside" -j NOTRACK
+    iptables -t raw -"$1" PREROUTING -i carrier0 -d 192.168.0.0/16 -j NOTRACK
+    iptables -"$1" FORWARD -i carrier0 -j ACCEPT
+    iptables -"$1" FORWARD -i "$inside" -j ACCEPT
+    ip rule "$2" iif "$inside" to 1.0.0.0/8 lookup 77
+    ip rule "$2" iif "$outside" to 192.168.0.0/16 lookup 77
+  }
+  ! ip rule | grep -q 'lookup 77' || way D del
+  [ "$2" = off ] || way I add
+  exit
+fi
 if [ "$1" = router ]; then
   # The other interface has an address of the internet of the test.
   outside=$(ip -o -4 addr | awk '$4 ~ /^1\./ {print $2}')

@@ -54,12 +54,53 @@ A page of 100 devices is 28 kB, all 1000 are 266 kB. Reading NetBird takes one q
 each site. That is under 5 % of a processor with 200 sites, so it stays as it is; with many
 more sites a longer `--interval` helps.
 
+## Relay
+
+Devices that cannot connect directly, often those behind mobile carriers, send all their
+data over a server. Measured on 2026-12-29 with `scripts/carrier-test.sh long`, NetBird
+0.86.0, everything on one machine with 4 processors, the site behind a **played** carrier:
+
+| Carrier: down, up, delay one way, losses | Way | Round trip | To the site | From the site |
+| --- | --- | --- | --- | --- |
+| none | direct | 1 ms | 4 Gbit/s | 4 Gbit/s |
+| | relay | 1 ms | 420 to 490 Mbit/s | 350 to 460 Mbit/s |
+| 40, 15 Mbit/s, 25 ms, 0 % | direct | 52 ms | 36 Mbit/s | 14 Mbit/s |
+| | relay | 53 ms | 24 to 33 Mbit/s | 12 Mbit/s |
+| 8, 2 Mbit/s, 60 ms, 1 % | direct | 122 ms | 7 Mbit/s | 1.8 Mbit/s |
+| | relay | 123 to 218 ms | 0.9 to 5.5 Mbit/s | 1.5 Mbit/s |
+
+- **For each GB of data the server moves 2.6 GB**, in and out together. Look at what your
+  provider counts: only what goes out, or both.
+- A processor is busy for about 27 s with each GB, half for the relay, half for Traefik. So
+  one processor ends at about 300 Mbit/s; the quota of the contract ends much earlier.
+  The relay needs 11 MB of memory.
+- On a line with losses the relay is much slower than a direct connection and changes a lot.
+- A site that nobody uses needs 0.2 to 0.5 GB a month for the servers and a relayed
+  connection, and **about 1.5 to 2 GB for each direct connection that is open**. NetBird closes one
+  after 15 minutes without traffic, but a program that asks a device every few minutes
+  keeps it open. This counts for the contract of the SIM card, not for the server.
+
+### Measure a carrier
+With an administrator's notebook in another network, and iperf3 there and on the gateway.
+Agree on a limit in GB before: one run is 10 seconds of the full speed, 50 MB at 40 Mbit/s.
+```
+iperf3 -s                                # on the gateway; end it afterwards with Ctrl-C
+ping <NetBird address of the gateway>    # on the notebook, from here on
+netbird status -d                        # "Connection type" of the gateway, "Relay server address"
+iperf3 -c <address>                      # to the site
+iperf3 -c <address> -R                   # from the site
+netbird down; netbird up --force-relay   # the same once more over the relay
+netbird down; netbird up --force-relay=false
+```
+Do each three times, at different hours. The devices choose the relay that answers first; to
+measure the other one, stop the first for these minutes (`docker compose stop relay` in
+`/opt/peergate`, then `start`): connections over it break for some seconds.
+
 ## What this does not say
 
 - 500 of the 1000 devices were rows in the database that never connect; more real clients
   did not fit into the memory of the test machine. Expect up to twice the processor time.
 - The clients were on the same machine, without TLS and Traefik, and without traffic.
-- Nothing about relay traffic. Behind mobile carriers it decides about the server, not
-  the processor. The pilot measures it.
+- The carriers were played. The pilot measures real ones, and how many devices need the relay.
 - The restart was short. After a longer outage clients wait up to about a minute before
   they try again (docs/PROJECT.md, section 3).

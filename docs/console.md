@@ -70,6 +70,8 @@ and then http://localhost:8480 in the browser.
 - The traffic of the relay is read from its metrics, which a deployment publishes on
   `127.0.0.1:19090` only. Deployments made by an older peergate get this port when
   `peergate init` and `docker compose up -d` run again. Days and months are in UTC.
+  Only the relay of this server is counted. Devices choose the relay that answers first, so
+  add the one of the standby: see the traffic there in the panel of its provider.
 - If NetBird does not answer, the console shows the last known state and says how
   old it is. This also survives a restart of peergate.
 - A site appears once the network plan is applied; see [plan.md](plan.md).

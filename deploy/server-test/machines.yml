@@ -103,6 +103,16 @@ services:
     <<: *router
     environment: {LAN: 192.168.1.1/24 192.168.50.1/24}
     networks: {default: {ipv4_address: 1.2.0.40}, site: {}}
+  # Its mobile network, only for scripts/carrier-test.sh, in the network of the router.
+  carrier:
+    image: python:3.13-alpine
+    profiles: [carrier]
+    network_mode: "service:router-site"
+    cap_add: [NET_ADMIN]
+    devices: ["/dev/net/tun:/dev/net/tun"]
+    stop_signal: SIGKILL
+    command: [sleep, infinity]
+    volumes: ["./carrier.py:/carrier.py:ro"]
   gateway:
     <<: *lan
     build: {context: ../enroll-test, dockerfile: debian.Dockerfile, network: "${TEST_BUILD_NETWORK:-default}"}
@@ -144,6 +154,12 @@ services:
     entrypoint: [/bin/sh, /lan.sh, client]
     environment: {<<: *client, LAN: "", VIA: ""}
     volumes: ["./lan.sh:/lan.sh:ro", "${TEST_WORK}:/work:ro", "${TEST_WORK}/resolv-b.conf:/etc/resolv.conf"]
+  meter: # measures from the phone
+    image: peergate-lab-debian
+    profiles: [carrier]
+    network_mode: "service:phone"
+    stop_signal: SIGKILL
+    command: [sleep, infinity]
 
 # Made by the script, and the same for all runs: what is left of an earlier run would
 # otherwise hold the addresses.

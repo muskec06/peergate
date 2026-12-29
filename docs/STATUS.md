@@ -21,7 +21,7 @@ the next phase's table here.
 | 5 | Enrollment and gateways | 4 | done |
 | 6 | Monitoring and actions | 5 | done |
 | 7 | Release | 7 | done |
-| 8 | Pilot (real infrastructure) | 10 | active |
+| 8 | Pilot (real infrastructure) | 11 | active |
 
 ## Phase 8 — Pilot (real infrastructure)
 
@@ -35,7 +35,8 @@ the next phase's table here.
 | [03b-first-site](steps/phase-8/03b-first-site.md) | pending | |
 | [04a-rehearsal](steps/phase-8/04a-rehearsal.md) | done | c44de0a |
 | [04b-failover-drill](steps/phase-8/04b-failover-drill.md) | pending | |
-| [05-mobile-relay](steps/phase-8/05-mobile-relay.md) | pending | |
+| [05a-rehearsal](steps/phase-8/05a-rehearsal.md) | pending | |
+| [05b-mobile-relay](steps/phase-8/05b-mobile-relay.md) | pending | |
 | [06-rollout](steps/phase-8/06-rollout.md) | pending | |
 
 ## Handover notes (last 3)
@@ -70,4 +71,4 @@ Older notes: docs/history/phase-0.md, docs/history/phase-1.md, docs/history/phas
 - Open/problem: not covered: a real mail provider (spam folder), provider firewalls, two real networks. The repository is still public.
 
 ## Tried and rejected
-- (nothing yet)
+- QUIC for the relay (8/05a): with its own certificate and 443/udp open it was not faster than WebSocket through Traefik behind a carrier with 1 % losses (1.5 to 1.9 against 0.9 to 5.5 Mbit/s), so the relay stays behind Traefik.

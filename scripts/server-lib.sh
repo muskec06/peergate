@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Shared by scripts/server-test.sh, standby-test.sh, site-test.sh and drill-test.sh: bare servers in a small
+# Shared by scripts/server-test.sh, standby-test.sh, site-test.sh, drill-test.sh and carrier-test.sh: bare servers in a small
 # internet of their own (deploy/server-test). The name servers, Cloudflare and Let's
 # Encrypt are played there under their real names, so a deployment is the one that
 # "peergate init" makes; only the test CA is added to Traefik. The caller sets: name.
@@ -18,7 +18,7 @@ export TEST_WORK=$work DNS_TOKEN DNS_TOKEN2 TEST_BUILD_NETWORK=${HTTPS_PROXY:+ho
 [ -n "${CHROMIUM:-}" ] || [ ! -x /opt/pw-browsers/chromium ] || export CHROMIUM=/opt/pw-browsers/chromium
 host=server # which one "on", "peergate" and all others below mean
 
-dc() { docker compose -p "$project" -f deploy/server-test/machines.yml --profile devices --profile standby --profile site "$@"; }
+dc() { docker compose -p "$project" -f deploy/server-test/machines.yml --profile devices --profile standby --profile site --profile carrier "$@"; }
 step() { echo "$name: ${SECONDS}s $*"; echo "== $*" >>"$log"; }
 tell() { echo "$name:   $*" | tee -a "$log"; }
 die() {
