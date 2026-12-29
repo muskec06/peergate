@@ -5,7 +5,7 @@ Rules: CLAUDE.md -> "Session routine". When a phase ends, its gate step puts
 the next phase's table here.
 
 **Next step:** phase-8/01b-primary (waits for the owner's server; needs approval in that session)
-**Report counter:** 0/4 completed steps (interim report at 4; phase report at phase end)
+**Report counter:** 1/4 completed steps (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-29-phase-8-interim.md
 **Completed phases:** 0, 1, 2, 3, 4, 5, 6, 7
 
@@ -35,13 +35,22 @@ the next phase's table here.
 | [03b-first-site](steps/phase-8/03b-first-site.md) | pending | |
 | [04a-rehearsal](steps/phase-8/04a-rehearsal.md) | done | c44de0a |
 | [04b-failover-drill](steps/phase-8/04b-failover-drill.md) | pending | |
-| [05a-rehearsal](steps/phase-8/05a-rehearsal.md) | pending | |
+| [05a-rehearsal](steps/phase-8/05a-rehearsal.md) | done | dabc5ba |
 | [05b-mobile-relay](steps/phase-8/05b-mobile-relay.md) | pending | |
 | [06-rollout](steps/phase-8/06-rollout.md) | pending | |
 
 ## Handover notes (last 3)
 
 Older notes: docs/history/phase-0.md, docs/history/phase-1.md, docs/history/phase-2.md, docs/history/phase-3.md, docs/history/phase-4.md, docs/history/phase-5.md, docs/history/phase-6.md, docs/history/phase-7.md
+
+### phase-8/05a-rehearsal — done (dabc5ba)
+- What exists: scripts/carrier-test.sh (CI job `carrier`), deploy/server-test/carrier.py (plays a mobile carrier: delay, speed, losses; netem is not in every kernel), `lan.sh carrier on|off`. 8/05 is split: 05a this, 05b real carriers.
+- Measured (docs/deploy/sizing.md, "Relay"): 2.6 GB on the server for each GB of data, 27 s of a processor, about 300 Mbit/s for one processor; with 1 % losses the relay is much slower than a direct connection; an open direct connection costs a site 1.5 to 2 GB a month.
+- Documents: how to measure a real carrier with iperf3 and `--force-relay`; the console counts only the relay of its own server.
+- Next step will use: docs/pilot.md. **01b to 05b touch real machines: begin only with the owner's approval in that session.**
+- Run: `scripts/carrier-test.sh` (about 5 minutes; `long` for good numbers; removes nothing)
+- Decision: none; QUIC for the relay was tried and rejected, see below.
+- Open/problem: the numbers are from one machine and a played carrier. The disk of a session holds about eight runs of the tests with server-lib.sh. The repository is still public.
 
 ### phase-8/04a-rehearsal — done (c44de0a)
 - What exists: scripts/drill-test.sh (CI job `drill`; `300s` for the times of real clients), a name server that keeps addresses too long and `dns.json` for changed records in internet.py; `pair`, `first_site`, `limits` and others moved from the tests of 02a and 03a to server-lib.sh. 8/04 is split: 04a this, 04b the real drill.
@@ -60,15 +69,6 @@ Older notes: docs/history/phase-0.md, docs/history/phase-1.md, docs/history/phas
 - Run: `scripts/site-test.sh` (185 s; removes nothing; not at the same time as server-test.sh and standby-test.sh)
 - Decision: D-049.
 - Open/problem: not covered: Windows, macOS, phones, kernel WireGuard. The repository is still public. Each run of the server tests leaves about 1.5 GB in stopped containers.
-
-### phase-8/02a-rehearsal — done (5455dac)
-- What exists: scripts/standby-test.sh (CI job `standby`), scripts/server-lib.sh (shared with server-test.sh), deploy/server-test/mail.py, web/e2e/standby.mjs. 8/02 is split: 02a this, 02b the real server.
-- Repaired: `check host` could never see the certificate for the domain on the standby (now read from Traefik's store, `hostcheck.storedCert`); a dead relay on the standby was not noticed (new problem `standby_relay_down`, `readiness.relayAt`).
-- Corrected documents: the SSH key for copies belongs in /etc/peergate (the service does not see /root), root login, copying `.env`, a Cloudflare token for each server.
-- Next step will use: docs/pilot.md. **01b and 02b touch real servers: begin only with the owner's approval in that session.**
-- Run: `scripts/standby-test.sh` (134 s; not at the same time as server-test.sh; removes nothing)
-- Decision: D-048.
-- Open/problem: not covered: a real mail provider (spam folder), provider firewalls, two real networks. The repository is still public.
 
 ## Tried and rejected
 - QUIC for the relay (8/05a): with its own certificate and 443/udp open it was not faster than WebSocket through Traefik behind a carrier with 1 % losses (1.5 to 1.9 against 0.9 to 5.5 Mbit/s), so the relay stays behind Traefik.
