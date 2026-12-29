@@ -1,4 +1,4 @@
-# For scripts/server-test.sh and standby-test.sh: bare servers, two devices, and a small internet with
+# For scripts/server-test.sh, standby-test.sh and site-test.sh: bare servers, devices, and a small internet with
 # nothing real in it. The network has no way out, so 1.1.1.1 is ours here.
 x-device: &device
   image: netbirdio/netbird:${NETBIRD_VERSION}
@@ -11,11 +11,33 @@ x-device: &device
     NB_WG_KERNEL_DISABLED: "true"
     SSL_CERT_FILE: /work/trust.pem
 
+# A machine in a LAN behind a router. Docker cannot give two networks the same range,
+# so each machine takes its addresses itself, see lan.sh.
+x-lan: &lan
+  profiles: [site]
+  privileged: true
+  cgroup: private
+  tmpfs: [/run, /run/lock]
+  image: peergate-lab-debian
+x-router: &router
+  <<: *lan
+  command: [/bin/sh, /lan.sh, router]
+  stop_signal: SIGKILL
+  volumes: ["./lan.sh:/lan.sh:ro"]
+x-device-of-site: &thing
+  <<: *lan
+  image: netbirdio/netbird:${NETBIRD_VERSION}
+  entrypoint: [/bin/sh, /lan.sh, device]
+  stop_signal: SIGKILL
+  volumes: ["./lan.sh:/lan.sh:ro"]
+  networks: [site]
+
 services:
   internet:
     image: python:3.13-alpine
     command: [python3, -u, /internet.py, pilot.test, "${DNS_TOKEN},${DNS_TOKEN2}", netbird.pilot.test=1.2.0.10, relay1.pilot.test=1.2.0.10,
-      relay2.pilot.test=1.2.0.20, smtp.pilot.test=1.2.0.30, pebble=1.2.0.2, api.cloudflare.com=1.1.1.1, acme-v02.api.letsencrypt.org=1.1.1.1]
+      relay2.pilot.test=1.2.0.20, smtp.pilot.test=1.2.0.30, pebble=1.2.0.2, api.cloudflare.com=1.1.1.1, acme-v02.api.letsencrypt.org=1.1.1.1,
+      github.com=1.1.1.1, release-assets.githubusercontent.com=1.1.1.1]
     volumes: ["./internet.py:/internet.py:ro", "${TEST_WORK}:/work:ro"]
     # The second address of the name server.
     entrypoint: [sh, -c, 'ip addr add 1.0.0.1/8 dev eth0; exec "$$@"', --]
@@ -32,7 +54,7 @@ services:
   # Accepts mail as a provider does, and writes it to mail/ in the directory of the test.
   mail:
     image: python:3.13-alpine
-    profiles: [standby]
+    profiles: [standby, site]
     command: [python3, -u, /mail.py, alerts@pilot.test, "${MAIL_PASSWORD:-}"]
     volumes: ["./mail.py:/mail.py:ro", "${TEST_WORK}:/work:ro", "${TEST_WORK}/mail:/mail"]
     networks: {default: {ipv4_address: 1.2.0.30}}
@@ -58,12 +80,12 @@ services:
   # so that a browser here finds the end of its tunnel.
   computer:
     image: peergate-test-server
-    profiles: [standby]
+    profiles: [standby, site]
     network_mode: host
     command: [sleep, infinity]
     stop_signal: SIGKILL
     volumes: ["${TEST_WORK}:/work"]
-    extra_hosts: ["relay1.pilot.test:1.2.0.10", "relay2.pilot.test:1.2.0.20"]
+    extra_hosts: ["netbird.pilot.test:1.2.0.10", "relay1.pilot.test:1.2.0.10", "relay2.pilot.test:1.2.0.20"]
 
   device-a:
     <<: *device
@@ -76,7 +98,55 @@ services:
     # Its own file, because NetBird writes to it.
     volumes: ["${TEST_WORK}:/work:ro", "${TEST_WORK}/resolv-b.conf:/etc/resolv.conf"]
 
+  # The site: a gateway in two LANs, a device in each, and the router to the internet.
+  router-site:
+    <<: *router
+    environment: {LAN: 192.168.1.1/24 192.168.50.1/24}
+    networks: {default: {ipv4_address: 1.2.0.40}, site: {}}
+  gateway:
+    <<: *lan
+    build: {context: ../enroll-test, dockerfile: debian.Dockerfile, network: "${TEST_BUILD_NETWORK:-default}"}
+    hostname: gateway
+    command: [/bin/sh, /lan.sh, machine]
+    environment: {LAN: 192.168.1.2/24 192.168.50.2/24, VIA: 192.168.50.1}
+    volumes: ["./lan.sh:/lan.sh:ro", "${TEST_WORK}:/work:ro", "${TEST_WORK}/resolv-gateway.conf:/etc/resolv.conf"]
+    networks: [site]
+  inverter:
+    <<: *thing
+    environment: {LAN: 192.168.1.11/24, NAME: the inverter}
+  camera:
+    <<: *thing
+    environment: {LAN: 192.168.50.20/24, NAME: the camera}
+
+  # An engineer at home, where the router uses the same addresses as the site; and an
+  # administrator whose phone is in the internet.
+  router-home:
+    <<: *router
+    environment: {LAN: 192.168.1.1/24}
+    networks: {default: {ipv4_address: 1.2.0.50}, home: {}}
+  printer: # with the address of the inverter
+    <<: *thing
+    environment: {LAN: 192.168.1.11/24, NAME: the printer at home}
+    networks: [home]
+  notebook:
+    <<: *lan
+    image: netbirdio/netbird:${NETBIRD_VERSION}
+    hostname: notebook
+    entrypoint: [/bin/sh, /lan.sh, client]
+    environment: &client {LAN: 192.168.1.23/24, VIA: 192.168.1.1, NB_WG_KERNEL_DISABLED: "true", SSL_CERT_FILE: /work/trust.pem}
+    volumes: ["./lan.sh:/lan.sh:ro", "${TEST_WORK}:/work:ro", "${TEST_WORK}/resolv-a.conf:/etc/resolv.conf"]
+    networks: [home]
+  phone:
+    <<: *lan
+    image: netbirdio/netbird:${NETBIRD_VERSION}
+    hostname: phone
+    entrypoint: [/bin/sh, /lan.sh, client]
+    environment: {<<: *client, LAN: "", VIA: ""}
+    volumes: ["./lan.sh:/lan.sh:ro", "${TEST_WORK}:/work:ro", "${TEST_WORK}/resolv-b.conf:/etc/resolv.conf"]
+
 # Made by the script, and the same for all runs: what is left of an earlier run would
 # otherwise hold the addresses.
 networks:
   default: {external: true, name: peergate-server-test}
+  site: {external: true, name: peergate-server-lan-site}
+  home: {external: true, name: peergate-server-lan-home}

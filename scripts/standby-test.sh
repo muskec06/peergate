@@ -11,20 +11,11 @@ export MAIL_PASSWORD
 . scripts/server-lib.sh
 [ -d internal/web/dist/assets ] || die "build the console first: cd web && npm run build"
 at() { local host=$1; shift; "$@"; } # at SERVER COMMAND...: a function on the other server
-ssh=(ssh -o BatchMode=yes -o IdentityFile=/root/admin -o UserKnownHostsFile=/root/known_hosts)
-computer() { dc exec -T computer "$@"; }
 domain_args=(--domain "$domain" --acme-email owner@pilot.test --relays "relay1.pilot.test,relay2.pilot.test" --out /opt/peergate)
 
 step "two bare servers, reached by SSH with a key"
 machines server standby computer mail
-computer sh -c 'ssh-keygen -q -t ed25519 -N "" -C owner -f /root/admin && cat /root/admin.pub' >"$work/admin.pub"
-for host in server standby; do
-  # As in docs/deploy/hardening.md. A provider puts the key of the owner there.
-  on sh -c 'ssh-keygen -A && install -d -m 700 /root/.ssh && install -m 600 /work/admin.pub /root/.ssh/authorized_keys &&
-    printf "PasswordAuthentication no\nPermitRootLogin prohibit-password\n" >/etc/ssh/sshd_config.d/peergate.conf && systemctl restart ssh' >>"$log" 2>&1 || die "sshd on the $host"
-done
-host=server
-for r in relay1 relay2; do computer "${ssh[@]}" -o StrictHostKeyChecking=accept-new root@$r.pilot.test true 2>>"$log" || die "SSH to $r"; done
+admin_ssh server standby
 
 step "the primary, as in step 01"
 peergate init --role primary "${domain_args[@]}" || die "init"
@@ -97,41 +88,12 @@ relays() { dc exec -T device-a netbird status --json | jq -e '.relays | .total >
 wait_for 30 device-a "both STUN servers and the relays in use" relays
 
 step "the console through a tunnel, and alerts by mail"
-host=server
-auditor=$(api POST $url/api/users '{"name":"peergate","role":"auditor","auto_groups":[],"is_service_user":true}' | jq -r .id)
-api POST "$url/api/users/$auditor/tokens" '{"name":"console","expires_in":30}' | jq -r .plain_token | on sh -c 'umask 077; cat >/etc/peergate/netbird-token'
-on peergate user add ayse operator <<<"$password" >>"$log" 2>&1 || die "the user of the console"
-on sh -c 'umask 077; cat >/etc/peergate/alerts.yaml' <<'EOF'
-name: Pilot
-language: tr
-email:
-  server: smtp.pilot.test:587
-  user: alerts@pilot.test
-  password_file: /etc/peergate/smtp-password
-  from: peergate <alerts@pilot.test>
-  to: [ops@pilot.test]
-EOF
-on sh -c 'umask 077; cat >/etc/peergate/smtp-password' <<<wrong
-says 'does not accept the login' alert test /etc/peergate/alerts.yaml || die "a wrong mail password: $(cat "$work/said")"
-on sh -c 'umask 077; cat >/etc/peergate/smtp-password' <<<"$MAIL_PASSWORD"
-peergate alert test /etc/peergate/alerts.yaml || die "the test alert"
-# Something is a problem after 5 seconds instead of 2 minutes, to save the test time.
-option PEERGATE_SERVE "--dir /opt/peergate --netbird-url $url --netbird-token /etc/peergate/netbird-token --alerts /etc/peergate/alerts.yaml --problem-delay 5s --interval 5s"
-on systemctl enable --now peergate-serve >>"$log" 2>&1 || die "the console"
-tunnel() {
-  dc exec -T -d computer "${ssh[@]}" -N -L 8480:127.0.0.1:8480 root@relay1.pilot.test
-  wait_for 20 server "the console" curl -sf --noproxy '*' http://localhost:8480/healthz
-}
-tunnel
+console
 (cd web && node e2e/standby.mjs http://localhost:8480 ayse <<<"$password") >>"$log" 2>&1 || die "the page Backups is not green"
 
-session=$(curl -sS --noproxy '*' -D - -o /dev/null -H 'Content-Type: application/json' -d @- http://localhost:8480/api/v1/login \
-  <<<"{\"name\":\"ayse\",\"password\":\"$password\"}" | sed -n 's/^Set-Cookie: \(__Host-peergate=[^;]*\).*/\1/p')
-ask() { curl -sSf --noproxy '*' -H @- "http://localhost:8480/api/v1/$1" <<<"Cookie: $session" | tee -a "$log"; }
+login
 
 step "the relay of the standby is off"
-# mailed TEXT: a message with it has come. The last lines of a message are the same in all.
-mailed() { grep -lF -e "$1" "$work"/mail/*.txt; }
 wait_for 20 mail "the test mail" mailed "Uyarılar çalışıyor"
 at standby on sh -c 'cd /opt/peergate && docker compose stop -t 1 relay' >>"$log" 2>&1 || die "stop the relay"
 on systemctl restart peergate-serve # it looks at the standby at its start, then every minute

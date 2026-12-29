@@ -56,6 +56,10 @@ and then http://localhost:8480 in the browser.
 - Whether the standby copies the backups is known from its visits: `peergate backup
   serve` notes them in `backup-served.json` beside the backups. The console cannot
   see whether a backup was ever tried with `peergate restore --verify`.
+- A device whose power or internet line fails says no goodbye. NetBird shows it as
+  connected for another 2 to 6 minutes, until its server gives up the connection; an
+  alert comes 2 minutes after that. A client that is stopped is seen at once.
+  After a long outage a device needs up to 2 minutes to come back, because it asks less often.
 - "Missing" is a device that is offline although it was connected for at least 90 %
   of the week before.
 - "Problems" lists what is wrong now: sites, missing devices, backups, standby,

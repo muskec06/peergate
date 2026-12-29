@@ -55,6 +55,10 @@ Renaming a site file is a new site: the old one is removed and its gateways have
 to join the new group. Change `name:` instead, which is only a description.
 
 ## Two sites with the same LAN
+This is also for one site whose LAN is common at homes, such as 192.168.0.0/24 or
+192.168.1.0/24: without a virtual range a notebook at such a home reaches the device
+at home with that address, not the one at the site, and nothing tells it.
+
 Give each a `virtual` range of the same size from `virtual_pool`; `plan check`
 suggests a free one. The others then reach 192.168.10.11 in Konya as 10.200.1.11
 and in Ankara as 10.200.2.11. The gateway translates one to one.

@@ -48,6 +48,7 @@ product. Details: docs/PROJECT.md (never read end to end, see below).
 - scripts/upgrade-test.sh  (from the NetBird version before to the current one and back, about 1 minute; log in /tmp/upgrade-test.log; leaves stopped containers)
 - scripts/server-test.sh  (the first server of the pilot with a played Cloudflare and Let's Encrypt, about 1.5 minutes; needs npm ci in web/; log in /tmp/server-test.log; leaves stopped containers)
 - scripts/standby-test.sh  (the standby of the pilot beside the primary: SSH, copies, timers, console, mail, power cut, about 2.5 minutes; needs the built console; log in /tmp/standby-test.log; not at the same time as server-test.sh; leaves stopped containers)
+- scripts/site-test.sh  (the first site of the pilot: plan, gateway and notebook behind routers, limits, the line of the site fails, about 3 minutes; needs the built console; log in /tmp/site-test.log; not at the same time as server-test.sh and standby-test.sh; leaves stopped containers)
 - scripts/plan-test.sh ; scripts/same-lan-test.sh ; scripts/serve-test.sh  (need the lab; about 10 seconds each; logs in /tmp/<name>-test.log)
 - cd web && npm run check && npm test && npm run build  (console; the build goes into internal/web/dist, which is not committed)
 - scripts/enroll-test.sh  (keys, gateways and notebooks from end to end, and gateways taken back, 1 minute; needs the lab after plan-test.sh and serve-test.sh)

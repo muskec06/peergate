@@ -27,6 +27,7 @@ peergate alert test /etc/peergate/alerts.yaml
 ## What is sent
 - One message when problems begin and one when they are over. Problems that begin
   within a minute come together. Something is a problem once it has lasted 2 minutes.
+  Add up to 6 minutes for a site whose power or line fails, see [console.md](console.md).
 - A critical problem that is still open is told again once a day.
 - If a message cannot be sent, peergate tries again after 1, 2, 4 … minutes, at most an
   hour, and the console lists the channel as a problem.

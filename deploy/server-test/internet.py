@@ -4,12 +4,14 @@
 - the API of Cloudflare, as far as Traefik uses it: it sets TXT records in that zone
 - Let's Encrypt: its directory under the real address, passed on to Pebble, the test
   server of Let's Encrypt itself
+- GitHub: the releases of NetBird, from /work/github, with its redirect to another host
 
 Usage: internet.py ZONE TOKEN,TOKEN... NAME=ADDRESS...   Certificates come from /work.
 """
 import http.client
 import http.server
 import json
+import os
 import re
 import socketserver
 import ssl
@@ -22,6 +24,7 @@ hosts = dict(a.split("=") for a in sys.argv[3:])
 hosts["ns." + zone] = "1.1.1.1"
 texts = {}  # id: (name, content)
 A, NS, SOA, TXT = 1, 2, 6, 16
+ASSETS = "release-assets.githubusercontent.com"
 
 
 def name(text):
@@ -114,9 +117,21 @@ class HTTPS(http.server.BaseHTTPRequestHandler):
         skip = {"content-length", "connection", "transfer-encoding", "date", "server"}
         self.reply(r.status, r.read(), [(k, v) for k, v in r.getheaders() if k.lower() not in skip])
 
+    def github(self, _):
+        asked = re.fullmatch(r"/netbirdio/netbird/releases/download/v[0-9.]+/([\w.-]+)", self.path)
+        self.reply(302 if asked else 404, b"", [("Location", f"https://{ASSETS}/{asked[1]}")] if asked else [])
+
+    def asset(self, _):
+        try:
+            with open("/work/github/" + os.path.basename(self.path), "rb") as f:
+                self.reply(200, f.read())
+        except OSError:
+            self.reply(404, b"")
+
     def handle_any(self):
         body = self.rfile.read(int(self.headers["Content-Length"] or 0))
-        (self.cloudflare if self.headers["Host"] == "api.cloudflare.com" else self.letsencrypt)(body)
+        known = {"api.cloudflare.com": self.cloudflare, "github.com": self.github, ASSETS: self.asset}
+        known.get(self.headers["Host"], self.letsencrypt)(body)
 
     do_GET = do_POST = do_HEAD = do_DELETE = handle_any
 

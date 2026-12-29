@@ -19,6 +19,10 @@ services:
     ports:
       - "80:80"
       - "443:443"
+    sysctls:
+      # A device whose power or internet line fails says no goodbye. Linux would try
+      # to reach it for 16 minutes, and NetBird would call it connected; this is 100 seconds.
+      net.ipv4.tcp_retries2: 8
     command:
       - "--log.level=INFO"
       - "--providers.file.directory=/etc/traefik/dynamic"

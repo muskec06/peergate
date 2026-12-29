@@ -13,7 +13,8 @@ read -rs NB_PAT && export NB_PAT
 
 ## A new site
 1. Add `sites/<site>.yaml` to the plan and apply it ([plan.md](../plan.md)). If
-   another site has the same LAN, give this one a `virtual` range.
+   another site has the same LAN, or homes of your people may have it (192.168.1.0/24),
+   give this one a `virtual` range.
 2. Write the script for its gateway and copy it to that machine:
    ```
    peergate gateway script my-plan <site> > gateway-<site>.sh
