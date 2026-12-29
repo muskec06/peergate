@@ -136,7 +136,7 @@ func Rebuild(dir string, files map[string][]byte) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	if err := WriteFile(dir, activationName, []byte("{\"active\":false}\n")); err != nil {
+	if err := WriteFile(dir, activationName, []byte("{\"active\":false,\"unfinished\":true}\n")); err != nil {
 		return err
 	}
 	if err := WriteFile(dir, SecretsName, files[SecretsName]); err != nil {

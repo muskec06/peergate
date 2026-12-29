@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -79,6 +80,11 @@ func upgrade(args []string, now time.Time, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, "Nothing was changed. To write the files add --confirm.")
 		return 0
 	}
+	unlock, err := deploy.Lock(context.Background(), *dir)
+	if err != nil {
+		return fail(err)
+	}
+	defer unlock()
 	kept, err := deploy.Upgrade(*dir, now)
 	if err != nil {
 		return fail(err)

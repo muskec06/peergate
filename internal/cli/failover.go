@@ -45,7 +45,7 @@ func runFailover(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "peergate failover: %v\n", err)
 		return 1
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	ctx, stop := untilInterrupted()
 	defer stop()
 	s, err := failover.Open(*dir, *project)
 	if err != nil {
@@ -168,8 +168,15 @@ func runStop(args []string, stdout, stderr io.Writer) int {
 	})
 }
 
+// untilInterrupted is for commands that must not stop halfway because the SSH
+// connection they were called over is gone. Ctrl-C still ends them.
+func untilInterrupted() (context.Context, context.CancelFunc) {
+	signal.Ignore(syscall.SIGHUP, syscall.SIGPIPE)
+	return signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+}
+
 func withServer(name, dir, project string, stderr io.Writer, do func(context.Context, *failover.Server) error) int {
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	ctx, stop := untilInterrupted()
 	defer stop()
 	s, err := failover.Open(dir, project)
 	if err == nil {

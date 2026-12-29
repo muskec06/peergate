@@ -48,15 +48,56 @@ type unpacked struct {
 	manifest Manifest
 	dir      string
 	files    map[string]string // part name to path
+	unlock   func()            // while it is locked, a run is using dir
 }
 
-func (u unpacked) remove() { os.RemoveAll(u.dir) }
+func (u unpacked) remove() {
+	os.RemoveAll(u.dir)
+	if u.unlock != nil {
+		u.unlock()
+	}
+}
+
+const unpackPattern = ".peergate-restore-*"
+
+// verifyLabel marks a temporary database. Its value is the directory of the run.
+const verifyLabel = "peergate.verify"
+
+// abandoned tells whether dir belongs to a run that was killed.
+func abandoned(dir string) bool {
+	unlock, ok, err := deploy.TryLock(dir)
+	if ok {
+		unlock()
+	}
+	return ok && err == nil
+}
+
+// removeAbandoned deletes what killed runs have left: a copy of the network in a
+// temporary database, and the decrypted files in parent.
+func (o RestoreOptions) removeAbandoned(ctx context.Context, parent string) {
+	var out strings.Builder
+	// If this fails, so will the run itself.
+	_ = o.Docker(ctx, nil, &out, "ps", "--all", "--filter=label="+verifyLabel, "--format={{.ID}} {{.State}} {{.Label \""+verifyLabel+"\"}}")
+	for line := range strings.Lines(out.String()) {
+		id, rest, _ := strings.Cut(strings.TrimSpace(line), " ")
+		state, dir, _ := strings.Cut(rest, " ")
+		if state == "exited" || (filepath.IsAbs(dir) && abandoned(dir)) {
+			_ = o.Docker(ctx, nil, io.Discard, "rm", "--force", "--volumes", id)
+		}
+	}
+	dirs, _ := filepath.Glob(filepath.Join(parent, unpackPattern))
+	for _, dir := range dirs {
+		if abandoned(dir) {
+			os.RemoveAll(dir)
+		}
+	}
+}
 
 // unpack decrypts the backup below parent. It returns only if everything in it
 // is intact and has an expected name.
 func unpack(file string, key age.Identity, parent string) (u unpacked, err error) {
 	u.files = map[string]string{}
-	if u.dir, err = os.MkdirTemp(parent, ".peergate-restore-*"); err != nil { // mode 0700
+	if u.dir, err = os.MkdirTemp(parent, unpackPattern); err != nil { // mode 0700
 		return u, err
 	}
 	defer func() {
@@ -64,6 +105,9 @@ func unpack(file string, key age.Identity, parent string) (u unpacked, err error
 			u.remove()
 		}
 	}()
+	if u.unlock, _, err = deploy.TryLock(u.dir); err != nil {
+		return u, err
+	}
 	u.manifest, err = Read(file, key, func(_ Manifest, p Part, r io.Reader) error {
 		if !knownPart(p.Name) || u.files[p.Name] != "" {
 			return errors.New("unexpected part")
@@ -123,7 +167,8 @@ func Verify(ctx context.Context, o RestoreOptions) (Content, error) {
 	if err != nil {
 		return Content{}, err
 	}
-	u, err := unpack(o.File, key, "")
+	o.removeAbandoned(ctx, os.TempDir())
+	u, err := unpack(o.File, key, os.TempDir())
 	if err != nil {
 		return Content{}, err
 	}
@@ -138,7 +183,7 @@ func (o RestoreOptions) tryLoad(ctx context.Context, u unpacked) (c Content, err
 		return c, fmt.Errorf("the backup names an unexpected PostgreSQL image %q", image)
 	}
 	var out strings.Builder
-	err = o.Docker(ctx, nil, &out, "run", "--detach", "--network=none", "--label=peergate.verify",
+	err = o.Docker(ctx, nil, &out, "run", "--detach", "--network=none", "--label="+verifyLabel+"="+u.dir,
 		"--env=POSTGRES_USER=netbird", "--env=POSTGRES_HOST_AUTH_METHOD=trust", image)
 	if err != nil {
 		return c, err
@@ -229,6 +274,13 @@ func Restore(ctx context.Context, o RestoreOptions) (c Content, err error) {
 	if err != nil {
 		return c, err
 	}
+	if _, err := os.Stat(o.Dir); err == nil {
+		unlock, err := deploy.Lock(ctx, o.Dir)
+		if err != nil {
+			return c, err
+		}
+		defer unlock()
+	}
 	existing, err := o.existing(ctx)
 	if err != nil {
 		return c, err
@@ -239,6 +291,7 @@ func Restore(ctx context.Context, o RestoreOptions) (c Content, err error) {
 	if err := os.MkdirAll(filepath.Dir(o.Dir), 0o755); err != nil {
 		return c, err
 	}
+	o.removeAbandoned(ctx, filepath.Dir(o.Dir))
 	u, err := unpack(o.File, key, filepath.Dir(o.Dir))
 	if err != nil {
 		return c, err
@@ -325,12 +378,17 @@ func (o RestoreOptions) existing(ctx context.Context) (string, error) {
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return "", err
 	}
+	// Unfinished files of a killed run.
+	entries = slices.DeleteFunc(entries, func(e fs.DirEntry) bool { return strings.HasPrefix(e.Name(), ".peergate-") })
 	if len(entries) > 0 {
 		info, err := deploy.Load(o.Dir)
-		if err != nil {
+		if a, decided, _ := deploy.LoadActivation(o.Dir); decided && a.Unfinished {
+			found = append(found, "an interrupted restore in "+o.Dir)
+		} else if err != nil {
 			return "", fmt.Errorf("%s is not empty and %w", o.Dir, err)
+		} else {
+			found = append(found, fmt.Sprintf("%s for %s in %s", info.Role, info.Domain, o.Dir))
 		}
-		found = append(found, fmt.Sprintf("%s for %s in %s", info.Role, info.Domain, o.Dir))
 	}
 	containers, volumes, err := o.projectObjects(ctx)
 	if err != nil {
@@ -435,7 +493,7 @@ func ReplaceData(ctx context.Context, o RestoreOptions) (c Content, err error) {
 	if err != nil {
 		return c, err
 	}
-	removeLeftovers(o.Dir, ".peergate-restore-*")
+	o.removeAbandoned(ctx, o.Dir)
 	u, err := unpack(o.File, key, o.Dir)
 	if err != nil {
 		return c, err
@@ -455,21 +513,35 @@ func ReplaceData(ctx context.Context, o RestoreOptions) (c Content, err error) {
 		return c, fmt.Errorf("this server has other secrets than the backup and could not read its data; it was not set up with the %s of the other server", deploy.SecretsName)
 	}
 
-	sql := func(statements ...string) error {
+	sql := func(ctx context.Context, statements ...string) error {
 		args := []string{"exec", postgres.ID, "psql", "--username=netbird", "--dbname=postgres", "--quiet", "--set=ON_ERROR_STOP=1"}
 		for _, s := range statements {
 			args = append(args, "--command="+s)
 		}
 		return o.Docker(ctx, nil, io.Discard, args...)
 	}
-	var prepare, swap []string
+	// By force, because a pg_restore of a killed run may go on for a moment.
+	dropAll := func(suffix string) (drop []string) {
+		for _, db := range databases {
+			drop = append(drop, "DROP DATABASE IF EXISTS "+db+suffix+" WITH (FORCE)")
+		}
+		return drop
+	}
+	prepare := dropAll(incoming)
+	var swap []string
 	for _, db := range databases {
-		prepare = append(prepare, "DROP DATABASE IF EXISTS "+db+incoming, "CREATE DATABASE "+db+incoming)
+		prepare = append(prepare, "CREATE DATABASE "+db+incoming)
 		swap = append(swap,
 			fmt.Sprintf("ALTER DATABASE %s RENAME TO %s", db, db+replaced),
 			fmt.Sprintf("ALTER DATABASE %s RENAME TO %s", db+incoming, db))
 	}
-	if err := sql(prepare...); err != nil {
+	defer func() {
+		if err != nil {
+			// They can be large, and a full disk may be the reason.
+			_ = sql(context.WithoutCancel(ctx), dropAll(incoming)...)
+		}
+	}()
+	if err := sql(ctx, prepare...); err != nil {
 		return c, err
 	}
 	if c, err = o.load(ctx, postgres.ID, u, incoming); err != nil {
@@ -479,15 +551,12 @@ func ReplaceData(ctx context.Context, o RestoreOptions) (c Content, err error) {
 		return c, err
 	}
 	// Only now the copies of the time before last go.
-	var drop []string
-	for _, db := range databases {
-		drop = append(drop, "DROP DATABASE IF EXISTS "+db+replaced)
-	}
-	if err := sql(drop...); err != nil {
+	if err := sql(ctx, dropAll(replaced)...); err != nil {
 		return c, err
 	}
 	// One command string is one transaction.
-	return c, sql(strings.Join(swap, "; "))
+	// PostgreSQL would go on after an interrupt, and nobody would know the result.
+	return c, sql(context.WithoutCancel(ctx), strings.Join(swap, "; "))
 }
 
 // checkVersion refuses to give the data of a newer NetBird to an older one. The

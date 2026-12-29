@@ -43,6 +43,11 @@ loses every change since the newest backup.
 7. Tell the people who enrolled a device or changed a policy after the backup. Delete
    devices again that were deleted after it: NetBird knows them once more.
 
+**The command was interrupted** (Ctrl-C, the server went down): run it again, that is
+enough at any moment. A lost SSH connection does not end it; look with
+`peergate check host --dir /opt/peergate` whether it is done. If it says that NetBird
+runs on this server already, go on with the DNS record.
+
 If something answers like NetBird but with an invalid certificate, neither server
 starts: renew that certificate or stop NetBird there.
 
@@ -89,6 +94,9 @@ in PostgreSQL as `netbird_replaced` and so on until the next failover to this
 server.
 
 ## Tested
+
+`scripts/fault-test.sh` kills a failover and a restore at every command they give to
+Docker, and does the same command again.
 
 `scripts/failover-test.sh` runs all of this in CI with two servers on one machine
 and prints the times. On 2026-12-28: API after 4 s, devices connected again after

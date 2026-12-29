@@ -105,9 +105,25 @@ type StartOptions struct {
 // Start brings up the deployment, with NetBird if this server is active. It
 // reports whether it did anything.
 func (s *Server) Start(ctx context.Context, o StartOptions) (started bool, err error) {
+	if o.IfDown {
+		unlock, ok, err := deploy.TryLock(s.Dir)
+		if !ok || err != nil {
+			return false, err // a person is at work here; the timer comes again
+		}
+		defer unlock()
+	} else {
+		unlock, err := deploy.Lock(ctx, s.Dir)
+		if err != nil {
+			return false, err
+		}
+		defer unlock()
+	}
 	a, decided, err := deploy.LoadActivation(s.Dir)
 	if err != nil {
 		return false, err
+	}
+	if a.Unfinished && !o.IfDown {
+		return false, errUnfinished
 	}
 	running, err := s.running(ctx)
 	if err != nil {
@@ -134,7 +150,7 @@ func (s *Server) Start(ctx context.Context, o StartOptions) (started bool, err e
 		}
 		// The other one took over while this server was off. Stepping back is
 		// safe without a human; only becoming active is not.
-		return false, errors.Join(fmt.Errorf("NetBird was not started, and this server is passive from now on: %w", err), s.Stop(ctx))
+		return false, errors.Join(fmt.Errorf("NetBird was not started, and this server is passive from now on: %w", err), s.stop(ctx))
 	}
 	if o.IfDown {
 		// Again, because the look at the other server can take seconds.
@@ -146,6 +162,8 @@ func (s *Server) Start(ctx context.Context, o StartOptions) (started bool, err e
 		if err := deploy.SaveActivation(s.Dir, true, s.Now()); err != nil {
 			return false, err
 		}
+	} else if a, _, err := deploy.LoadActivation(s.Dir); err != nil || !a.Active {
+		return false, err // "peergate stop" has come meanwhile and waits for us
 	}
 	_, err = s.Compose(ctx, "up", "--detach")
 	return err == nil, err
@@ -154,7 +172,21 @@ func (s *Server) Start(ctx context.Context, o StartOptions) (started bool, err e
 // Stop ends NetBird on this server and makes sure that it stays stopped. The
 // relay and the database go on, the relay after a short interruption.
 func (s *Server) Stop(ctx context.Context) error {
-	// The decision first: if stopping fails, at least nothing starts it again.
+	// The decision first: if stopping fails, at least nothing starts it again. A
+	// start or failover that is under way ends before, and may have changed it.
+	if err := deploy.SaveActivation(s.Dir, false, s.Now()); err != nil {
+		return err
+	}
+	unlock, err := deploy.Lock(ctx, s.Dir)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	return s.stop(ctx)
+}
+
+// stop is Stop for a caller that has the lock.
+func (s *Server) stop(ctx context.Context) error {
 	if err := deploy.SaveActivation(s.Dir, false, s.Now()); err != nil {
 		return err
 	}
@@ -217,8 +249,15 @@ func (s *Server) Plan(dir, file string) (Plan, error) {
 	return Plan{filepath.Join(dir, h.Newest), h.Created, s.Now().Sub(h.Created), h.Count}, nil
 }
 
+var errUnfinished = errors.New("a restore on this server was interrupted, and its data is not complete; run the same \"peergate restore\" again, with --replace")
+
 // CheckReady fails if this server cannot take over now.
 func (s *Server) CheckReady(ctx context.Context, otherIsOff bool) error {
+	if a, _, err := deploy.LoadActivation(s.Dir); err != nil {
+		return err
+	} else if a.Unfinished {
+		return errUnfinished
+	}
 	running, err := s.running(ctx)
 	if err != nil {
 		return err
@@ -244,15 +283,29 @@ type Result struct {
 // Failover makes this server the active one with the data of a backup. If it
 // fails before the data is replaced, nothing has changed.
 func (s *Server) Failover(ctx context.Context, p Plan, keyFile string, otherIsOff bool) (Result, error) {
+	began := time.Now()
+	r, err := s.takeOver(ctx, p, keyFile, otherIsOff, began)
+	if err != nil {
+		return r, err
+	}
+	r.CertErr, err = s.waitForAPI(ctx)
+	r.API = time.Since(began)
+	return r, err
+}
+
+func (s *Server) takeOver(ctx context.Context, p Plan, keyFile string, otherIsOff bool, began time.Time) (Result, error) {
 	var r Result
+	unlock, err := deploy.Lock(ctx, s.Dir)
+	if err != nil {
+		return r, err
+	}
+	defer unlock()
 	if err := s.CheckReady(ctx, otherIsOff); err != nil {
 		return r, err
 	}
-	began := time.Now()
 	if _, err := s.Compose(ctx, "up", "--detach", "--wait", "postgres"); err != nil {
 		return r, err
 	}
-	var err error
 	r.Content, err = backup.ReplaceData(ctx, backup.RestoreOptions{
 		File: p.Backup, KeyFile: keyFile, Dir: s.Dir, Project: s.Name, Docker: s.Docker,
 	})
@@ -263,11 +316,7 @@ func (s *Server) Failover(ctx context.Context, p Plan, keyFile string, otherIsOf
 	if err := deploy.SaveActivation(s.Dir, true, s.Now()); err != nil {
 		return r, err
 	}
-	if _, err := s.Compose(ctx, "up", "--detach"); err != nil {
-		return r, err
-	}
-	r.CertErr, err = s.waitForAPI(ctx)
-	r.API = time.Since(began)
+	_, err = s.Compose(ctx, "up", "--detach")
 	return r, err
 }
 

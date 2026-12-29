@@ -11,7 +11,7 @@ relay2=relay2.netbird.test
 url=https://$domain
 . internal/deploy/versions.env
 
-deployment() { docker compose -p "peergate-$name-$1" --project-directory "$work/$1" "${@:2}"; }
+deployment() { docker compose -p "peergate-$name-${1%/server}" --project-directory "$work/$1" "${@:2}"; }
 primary() { deployment primary "$@"; }
 standby() { deployment standby "$@"; }
 clients() {
@@ -35,10 +35,11 @@ cleanup() {
   {
     [ ! -f "$work/hosts" ] || clients down -v
     docker rm -f "peergate-$name-ssh"
-    for s in primary standby; do
+    for s in primary standby r{1..5}/server; do # the last ones: fault-test.sh
       [ ! -f "$work/$s/docker-compose.yml" ] || deployment "$s" --profile active down -v
     done
     docker network rm "peergate-$name-net1" "peergate-$name-net2"
+    [ "$name" != fault ] || for i in {1..5}; do docker network rm "peergate-fault-r${i}_edge" "peergate-fault-r${i}_db"; done
   } >>"$log" 2>&1 || true
   # The containers that play the servers write as root.
   rm -rf "$work"

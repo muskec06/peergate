@@ -1,14 +1,11 @@
 package cli
 
 import (
-	"context"
 	"flag"
 	"fmt"
 	"io"
 	"maps"
-	"os/signal"
 	"slices"
-	"syscall"
 
 	"github.com/muskec06/peergate/internal/backup"
 	"github.com/muskec06/peergate/internal/deploy"
@@ -43,7 +40,7 @@ func runRestore(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "peergate restore: --verify replaces nothing")
 		return 2
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	ctx, stop := untilInterrupted()
 	defer stop()
 
 	action := backup.Restore

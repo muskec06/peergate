@@ -2,6 +2,15 @@
 
 ## Handover notes
 
+### phase-8/04a-rehearsal — done (c44de0a)
+- What exists: scripts/drill-test.sh (CI job `drill`; `300s` for the times of real clients), a name server that keeps addresses too long and `dns.json` for changed records in internet.py; `pair`, `first_site`, `limits` and others moved from the tests of 02a and 03a to server-lib.sh. 8/04 is split: 04a this, 04b the real drill.
+- Measured: the devices are back 5 to 7 minutes after the DNS change, because the NetBird client keeps the address of its server for 5 minutes; failover-test.sh could not see that (hosts file). Table in docs/deploy/failover.md; `peergate failover` says it, too.
+- Corrected documents: after a failover the console and the alerts have to be started on the new server, and be prepared there before; a client that is started again after the DNS change is back at once.
+- Next step will use: docs/pilot.md. **01b to 04b touch real machines: begin only with the owner's approval in that session.**
+- Run: `scripts/drill-test.sh` (267 s; removes nothing; not at the same time as the other tests with server-lib.sh)
+- Decision: D-050.
+- Open/problem: not covered: phones in a mobile network, a real heartbeat service, connections that were quiet for 15 minutes. The repository is still public.
+
 ### phase-8/03a-rehearsal — done (3dc2fe7)
 - What exists: scripts/site-test.sh (CI job `site`), deploy/server-test/lan.sh and new machines (site and home behind routers), GitHub played in internet.py; console, mail and SSH helpers moved from standby-test.sh to server-lib.sh. 8/03 is split: 03a this, 03b the real site.
 - Repaired: a site whose line or power fails stayed "connected" in NetBird for 16 minutes (970 s measured, now 116 s; about 5 minutes if NetBird has nothing to send), so console and alerts were silent: `tcp_retries2` 8 for Traefik.

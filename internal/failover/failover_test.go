@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -169,6 +170,79 @@ func TestStartWhileNetBirdStarts(t *testing.T) {
 		if a, _, err := deploy.LoadActivation(s.Dir); err != nil || !a.Active {
 			t.Errorf("%s: the server took itself for the other one: %+v, %v", role, a, err)
 		}
+	}
+}
+
+// The old primary has booted and its timer looks for the other server, which takes
+// seconds. "peergate stop" in this moment must have the last word.
+func TestStopWhileTheTimerStarts(t *testing.T) {
+	var w world
+	s := server(t, deploy.Primary, &w)
+	stopped := make(chan error, 1)
+	var once sync.Once
+	s.Probe = func(context.Context, string, string) error {
+		once.Do(func() {
+			go func() { stopped <- s.Stop(t.Context()) }()
+			time.Sleep(300 * time.Millisecond) // it has decided, or is done already
+		})
+		return errors.New("timeout")
+	}
+	started, err := s.Start(t.Context(), StartOptions{IfDown: true})
+	if started || err != nil || slices.ContainsFunc(w.calls, func(c string) bool { return strings.Contains(c, " up ") }) {
+		t.Errorf("started %v, calls %v, %v", started, w.calls, err)
+	}
+	if err := <-stopped; err != nil {
+		t.Error(err)
+	}
+	if a, _, err := deploy.LoadActivation(s.Dir); err != nil || a.Active {
+		t.Errorf("active after a stop: %+v, %v", a, err)
+	}
+}
+
+func TestOneAtATime(t *testing.T) {
+	var w world
+	s := server(t, deploy.Primary, &w)
+	unlock, err := deploy.Lock(t.Context(), s.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if started, err := s.Start(t.Context(), StartOptions{IfDown: true}); started || err != nil || len(w.calls) > 0 {
+		t.Errorf("the timer beside another command: started %v, calls %v, %v", started, w.calls, err)
+	}
+	short, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+	if _, err := s.Start(short, StartOptions{}); err == nil || !strings.Contains(err.Error(), "another peergate command") {
+		t.Errorf("a person beside another command: %v", err)
+	}
+	unlock()
+	if started, err := s.Start(t.Context(), StartOptions{IfDown: true}); !started || err != nil {
+		t.Errorf("afterwards: started %v, %v", started, err)
+	}
+}
+
+// The database may be empty: NetBird would begin a new network with it.
+func TestUnfinishedRestore(t *testing.T) {
+	var w world
+	s := server(t, deploy.Primary, &w)
+	if err := deploy.WriteFile(s.Dir, "activation.json", []byte(`{"active":false,"unfinished":true}`)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Stop(t.Context()); err != nil { // does not make it better
+		t.Fatal(err)
+	}
+	for _, o := range []StartOptions{{}, {Activate: true}} {
+		if started, err := s.Start(t.Context(), o); started || !errors.Is(err, errUnfinished) {
+			t.Errorf("%+v: started %v, %v", o, started, err)
+		}
+	}
+	if started, err := s.Start(t.Context(), StartOptions{IfDown: true}); started || err != nil {
+		t.Errorf("timer: started %v, %v", started, err)
+	}
+	if _, err := s.Failover(t.Context(), Plan{}, "", true); !errors.Is(err, errUnfinished) {
+		t.Errorf("failover: %v", err)
+	}
+	if len(w.calls) > 0 {
+		t.Errorf("calls %v", w.calls)
 	}
 }
 

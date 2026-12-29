@@ -15,6 +15,9 @@ import (
 type Activation struct {
 	Active bool      `json:"active"`
 	Since  time.Time `json:"since,omitzero"`
+	// Unfinished means that a restore into this directory has begun and not ended.
+	// Its database may be empty, which NetBird would take for a new network.
+	Unfinished bool `json:"unfinished,omitempty"`
 }
 
 const activationName = "activation.json"
@@ -36,7 +39,8 @@ func LoadActivation(dir string) (a Activation, decided bool, err error) {
 	return a, true, nil
 }
 
-// SaveActivation records the decision and tells Traefik.
+// SaveActivation records the decision and tells Traefik. If it is interrupted, the
+// server is passive in both cases. Only becoming active ends an unfinished restore.
 func SaveActivation(dir string, active bool, now time.Time) error {
 	info, err := Load(dir)
 	if err != nil {
@@ -47,12 +51,21 @@ func SaveActivation(dir string, active bool, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	if err := WriteFile(dir, routesName, files[routesName]); err != nil {
-		return err
+	a := Activation{Active: active, Since: now.UTC().Truncate(time.Second)}
+	if old, _, err := LoadActivation(dir); err == nil && !active {
+		a.Unfinished = old.Unfinished
 	}
-	data, err := json.Marshal(Activation{active, now.UTC().Truncate(time.Second)})
+	data, err := json.Marshal(a)
 	if err != nil {
 		return err
 	}
-	return writeFile(filepath.Join(dir, activationName), append(data, '\n'), 0o644)
+	files[activationName] = append(data, '\n')
+	first, second := activationName, routesName
+	if active {
+		first, second = second, first
+	}
+	if err := WriteFile(dir, first, files[first]); err != nil {
+		return err
+	}
+	return WriteFile(dir, second, files[second])
 }

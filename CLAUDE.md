@@ -45,6 +45,7 @@ product. Details: docs/PROJECT.md (never read end to end, see below).
 - go vet -tags lab ./... ; go test -tags lab ./...  (tests need the lab; only in the step that says so and at phase gates)
 - go vet -tags install ./... ; scripts/install-test.sh  (clean install of a rendered deployment, about 1 minute; log in /tmp/install-test.log)
 - scripts/failover-test.sh  (primary and standby on one machine, about 1 minute; log in /tmp/failover-test.log)
+- scripts/fault-test.sh [command numbers]  (kills a failover and a restore at every docker command, about 6 minutes; log in /tmp/fault-test.log)
 - scripts/upgrade-test.sh  (from the NetBird version before to the current one and back, about 1 minute; log in /tmp/upgrade-test.log)
 - scripts/server-test.sh  (the first server of the pilot with a played Cloudflare and Let's Encrypt, about 1.5 minutes; needs npm ci in web/; log in /tmp/server-test.log)
 - scripts/standby-test.sh  (the standby of the pilot beside the primary: SSH, copies, timers, console, mail, power cut, about 2.5 minutes; needs the built console; log in /tmp/standby-test.log; not at the same time as server-test.sh)

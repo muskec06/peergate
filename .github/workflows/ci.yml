@@ -119,6 +119,19 @@ jobs:
         if: failure()
         run: tail -n 80 /tmp/failover-test.log
 
+  fault:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+      - run: scripts/fault-test.sh
+      - name: fault log
+        if: failure()
+        run: tail -n 100 /tmp/fault-test.log
+
   server:
     runs-on: ubuntu-latest
     timeout-minutes: 10

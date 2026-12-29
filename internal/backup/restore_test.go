@@ -272,8 +272,67 @@ func TestVerify(t *testing.T) {
 	if len(h.loaded) != 3 || h.loaded["temporary/netbird"] != "PGDMPnetbird" {
 		t.Errorf("loaded %v", h.loaded)
 	}
-	if !strings.Contains(h.calls[0], "--network=none") || h.calls[len(h.calls)-1] != "rm --force --volumes temporary" {
+	if !strings.Contains(h.calls[1], "--network=none") || h.calls[len(h.calls)-1] != "rm --force --volumes temporary" {
 		t.Errorf("calls %v", h.calls)
+	}
+}
+
+// A killed run leaves decrypted files and a database with the whole network. The next
+// one removes them, but not those of a run that goes on beside it.
+func TestRemoveAbandoned(t *testing.T) {
+	parent := t.TempDir()
+	dead, alive := filepath.Join(parent, ".peergate-restore-1"), filepath.Join(parent, ".peergate-restore-2")
+	for _, dir := range []string{dead, alive} {
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	unlock, ok, err := deploy.TryLock(alive)
+	if !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	defer unlock()
+	var removed []string
+	o := RestoreOptions{Docker: func(_ context.Context, _ io.Reader, w io.Writer, args ...string) error {
+		if args[0] == "ps" {
+			io.WriteString(w, "c1 running "+dead+"\nc2 running "+alive+"\nc3 running /elsewhere\nc4 exited \nc5 running \n")
+		} else {
+			removed = append(removed, strings.Join(args, " "))
+		}
+		return nil
+	}}
+	o.removeAbandoned(t.Context(), parent)
+	if exists(dead) || !exists(alive) {
+		t.Errorf("dead %v, alive %v", exists(dead), exists(alive))
+	}
+	if !slices.Equal(removed, []string{"rm --force --volumes c1", "rm --force --volumes c4"}) {
+		t.Errorf("removed %v", removed)
+	}
+}
+
+// Killed between any two files, a restore can be done again.
+func TestRestoreAfterHalfADirectory(t *testing.T) {
+	for _, files := range []map[string]string{
+		{".peergate-123": ""},
+		{"activation.json": `{"active":false,"unfinished":true}`},
+		{"activation.json": `{"active":false,"unfinished":true}`, deploy.SecretsName: "x", ".peergate-123": ""},
+	} {
+		o, _, _ := restoreSetup(t)
+		o.Replace = domain
+		if err := os.MkdirAll(o.Dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		for name, data := range files {
+			if err := os.WriteFile(filepath.Join(o.Dir, name), []byte(data), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := Restore(t.Context(), o); err != nil {
+			t.Errorf("%v: %v", files, err)
+		}
+		if a, _, err := deploy.LoadActivation(o.Dir); err != nil || !a.Active || a.Unfinished {
+			t.Errorf("%v: %+v, %v", files, a, err)
+		}
 	}
 }
 

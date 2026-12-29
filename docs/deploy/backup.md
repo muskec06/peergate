@@ -107,6 +107,11 @@ that the backup works, then deletes the old containers and databases and moves t
 old files to `<dir>.replaced-<time>`. That directory holds secrets; delete it when
 it is no longer needed. A restore that fails in the middle removes what it made.
 
+If a restore was killed, for example because the server went down, run it again with
+`--replace <domain>`. Until then `peergate start` refuses, because the data is not
+complete. With `--replace` there may be a second `<dir>.replaced-<time>` then; your own
+files are in the older one. A lost SSH connection does not end a restore.
+
 Only the databases, the secrets, the certificate and the choices in `peergate.json`
 come from the backup. Everything that says what runs is rendered by this peergate,
 with its image versions; it refuses a backup of a newer NetBird. Changes made by hand
