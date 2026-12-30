@@ -150,7 +150,7 @@ bootstrap "$url"
 (umask 077 && echo "$SETUP_KEY" >"$work/key")
 cp deploy/load-test/clients.sh "$work/"
 export NB_PAT=$API_TOKEN NB_MANAGEMENT_URL=$url NO_PROXY=${NO_PROXY:+$NO_PROXY,}$ip
-export TOFU_IMAGE=ghcr.io/opentofu/opentofu:1.13.13 TOFU_CA=${SSL_CERT_FILE:-/etc/ssl/certs/ca-certificates.crt} TOFU_WORK=$work
+export TOFU_IMAGE=ghcr.io/opentofu/opentofu:1.13.14 TOFU_CA=${SSL_CERT_FILE:-/etc/ssl/certs/ca-certificates.crt} TOFU_WORK=$work
 write_tofu
 # As docs/guide.md does it: only the plan gives access.
 if [ "$access" = plan ]; then

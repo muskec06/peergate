@@ -72,7 +72,7 @@ services:
     logging: *logging
 
   netbird-server:
-    image: netbirdio/netbird-server:0.86.0@sha256:b79f759fa7043cd7e8397468299e68413a04b6f784096a290d35cc08e63bdb14
+    image: netbirdio/netbird-server:0.86.1@sha256:f120af4a588bd4e7eb7531af9a92c510b8e98f18eda168bbf3d01e2818186479
     # Docker must not start NetBird when a server comes back after the other one
     # took over, and would do so with "on-failure" as well. After a reboot or a
     # crash the timer with "peergate start --if-down" does it, which looks at the
@@ -100,7 +100,7 @@ services:
   # Relay and STUN. Runs on both servers all the time, also on the standby, and
   # knows nothing but the shared secret.
   relay:
-    image: netbirdio/relay:0.86.0@sha256:cf8a3c4a1ea4a83b98385cfccd4fc1cbbc814cb2580e8efbcc95cadf1067578b
+    image: netbirdio/relay:0.86.1@sha256:f97bb060b062977c20259df7139a4c5a561c17de35e6ebbc43aa5d8d09dffc16
     restart: unless-stopped
     networks: [edge]
     environment:

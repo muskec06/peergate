@@ -10,7 +10,7 @@ and accounts. A second server for failover comes afterwards: the last section.
 | --- | --- |
 | A server | Debian or Ubuntu, 1 CPU, 2 GB RAM, 20 GB free disk, a public IPv4 address, root over SSH |
 | A domain at Cloudflare | here `netbird.example.com`; replace it everywhere |
-| Your computer | Linux or macOS with SSH; for the network plan also [OpenTofu](https://opentofu.org) |
+| Your computer | Linux or macOS with SSH; for the network plan also [OpenTofu](https://opentofu.org) 1.13.14 or newer (a security fix) |
 | A machine in the site | Linux with systemd or OpenRC, root, an address in the LAN of the site |
 | The program `peergate` | on the server and on your computer, in `/usr/local/bin` |
 

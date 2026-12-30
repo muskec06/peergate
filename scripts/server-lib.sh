@@ -230,7 +230,7 @@ pair() { # sets password, API_TOKEN; the private key of the backups is $work/bac
 }
 
 # A site and a home behind routers, and what the owner has on the own computer.
-tofu_image=ghcr.io/opentofu/opentofu:1.13.13
+tofu_image=ghcr.io/opentofu/opentofu:1.13.14
 prepare_site() { # before "machines"
   local i n cache
   # Not "internal", because Docker drops foreign addresses there; lan.sh takes away the way out.

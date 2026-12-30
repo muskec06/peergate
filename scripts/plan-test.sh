@@ -6,7 +6,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-tofu_image=ghcr.io/opentofu/opentofu:1.13.13
+tofu_image=ghcr.io/opentofu/opentofu:1.13.14
 log=/tmp/plan-test.log
 lab=data/lab/lab.env
 work=$PWD/data/plan-test

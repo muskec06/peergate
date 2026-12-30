@@ -24,13 +24,13 @@ var gatewayTemplate = template.Must(template.New("gateway").Option("missingkey=e
 // releaseSums are from netbird_<version>_checksums.txt of the official release,
 // for the version in internal/deploy/versions.env.
 var releaseSums = map[string]string{
-	"amd64": "16cfa7c0c96c376abb4cc797ce9975ee0699320709b5e2244ab08203fcf93332",
-	"arm64": "2b441827708e7714050695b5c1050a8e26eb15793933e9e9d9fc93335aba3a76",
-	"armv6": "9e86a5a1c27576be8ed0d5aaf7bd993d2395eba23cc948352c65ff6024515c37",
-	"386":   "d29e72521398bed8edd465ccf46920cec87d8d6f309a1f01ac9f86fd5de2d603",
+	"amd64": "c9a4aa27aaa67e0a01f0c2f09f9e6936256860a0c2d829c979424f5af7a36180",
+	"arm64": "7715a3e396af81231412bfe63dbbd5ce6d1121532b8a56d0302f8a811da5b065",
+	"armv6": "f348872aa0434ada8d3e20913fff897952531088967fde6c1851fffbdecd29d6",
+	"386":   "7a6f032a9091900df1c3f42d9e6e745f856fb1101cf1705cf03f4f540f8b7d2a",
 }
 
-const releaseSumsVersion = "0.86.0"
+const releaseSumsVersion = "0.86.1"
 
 // What goes into the script stands between single quotes there.
 var plainURL = regexp.MustCompile(`^https?://[A-Za-z0-9.-]+(:[0-9]+)?$`)

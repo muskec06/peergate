@@ -10,7 +10,7 @@ geçer. Yedek sunucu sonradan eklenir: son bölüm.
 | --- | --- |
 | Sunucu | Debian ya da Ubuntu, 1 CPU, 2 GB RAM, 20 GB boş disk, genel IPv4 adresi, SSH ile root |
 | Cloudflare'de bir alan adı | burada `netbird.example.com`; her yerde kendi adınızı yazın |
-| Kendi bilgisayarınız | SSH'li Linux ya da macOS; ağ planı için ayrıca [OpenTofu](https://opentofu.org) |
+| Kendi bilgisayarınız | SSH'li Linux ya da macOS; ağ planı için ayrıca [OpenTofu](https://opentofu.org) 1.13.14 ya da yenisi (güvenlik düzeltmesi) |
 | Sahada bir makine | systemd ya da OpenRC kullanan Linux, root, sahanın LAN'ında bir adres |
 | `peergate` programı | sunucuda ve bilgisayarınızda, `/usr/local/bin` içinde |
 

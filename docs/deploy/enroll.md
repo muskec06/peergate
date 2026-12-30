@@ -1,6 +1,6 @@
 # Add sites, gateways and devices
 
-Checked with NetBird 0.86.0. All commands run on your own computer unless they
+Checked with NetBird 0.86.1. All commands run on your own computer unless they
 say otherwise. They need the address of the server and an API token of an
 administrator:
 ```

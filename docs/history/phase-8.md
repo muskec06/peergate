@@ -2,6 +2,15 @@
 
 ## Handover notes
 
+### phase-8/05a-rehearsal — done (dabc5ba)
+- What exists: scripts/carrier-test.sh (CI job `carrier`), deploy/server-test/carrier.py (plays a mobile carrier: delay, speed, losses; netem is not in every kernel), `lan.sh carrier on|off`. 8/05 is split: 05a this, 05b real carriers.
+- Measured (docs/deploy/sizing.md, "Relay"): 2.6 GB on the server for each GB of data, 27 s of a processor, about 300 Mbit/s for one processor; with 1 % losses the relay is much slower than a direct connection; an open direct connection costs a site 1.5 to 2 GB a month.
+- Documents: how to measure a real carrier with iperf3 and `--force-relay`; the console counts only the relay of its own server.
+- Next step will use: docs/pilot.md. **01b to 05b touch real machines: begin only with the owner's approval in that session.**
+- Run: `scripts/carrier-test.sh` (about 5 minutes; `long` for good numbers; removes nothing)
+- Decision: none; QUIC for the relay was tried and rejected, see below.
+- Open/problem: the numbers are from one machine and a played carrier. The repository is still public.
+
 ### phase-8/04a-rehearsal — done (c44de0a)
 - What exists: scripts/drill-test.sh (CI job `drill`; `300s` for the times of real clients), a name server that keeps addresses too long and `dns.json` for changed records in internet.py; `pair`, `first_site`, `limits` and others moved from the tests of 02a and 03a to server-lib.sh. 8/04 is split: 04a this, 04b the real drill.
 - Measured: the devices are back 5 to 7 minutes after the DNS change, because the NetBird client keeps the address of its server for 5 minutes; failover-test.sh could not see that (hosts file). Table in docs/deploy/failover.md; `peergate failover` says it, too.

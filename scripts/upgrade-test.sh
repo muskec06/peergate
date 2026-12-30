@@ -8,7 +8,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 # The version before and the digests of its images. Change them together with
-# versions.env.
+# versions.env. 0.86.0 is left out: 0.86.1 only changes a client package (release notes).
 old_version=0.85.2
 old_server=sha256:b23f76820c34ca604f2c940096dacae626b0a5237d02ede671eac1789a6ab736
 old_relay=sha256:c10728680e58e79ca57bfb3d9f30dd1995221c5d18c23e787813b7f9959eba29
