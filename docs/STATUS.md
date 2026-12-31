@@ -53,6 +53,7 @@ Older notes: docs/history/phase-0.md, docs/history/phase-1.md, docs/history/phas
 - After taking a new image, delete its lines from weekly-known.txt; the check names lines that are not needed any more.
 - Next step will use: docs/pilot.md. **01b to 06b touch real machines: begin only with the owner's approval in that session.** Without servers, offered to the owner: the console inside the VPN, watching the devices behind a gateway (both need the owner's decision), wider tests.
 - Run: `scripts/weekly-check.py`
+- Found on the way (main at 8624345, job `fault`): after a failover NetBird did not answer for 2 minutes. It had ended by itself while it started, since the same command was accepted again. Why is not known: 116 failovers under load did not repeat it. `peergate failover` now starts it again (`startAgain`) and says so; the fault test keeps its log in /tmp/fault-test.details and prints a line when it happens.
 - Decision: D-055.
 - Open/problem: not seen yet: a run by the schedule itself, and the e-mail of GitHub. In a public repository GitHub stops the schedule after 60 days without activity. The repository is still public.
 

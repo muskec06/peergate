@@ -276,6 +276,7 @@ type Result struct {
 	Content backup.Content
 	Restore time.Duration // until the data was loaded
 	API     time.Duration // until the API answered, from the beginning
+	Again   int           // how often NetBird ended by itself and was started again
 	// CertErr is a problem that devices will have with the certificate.
 	CertErr error
 }
@@ -288,7 +289,7 @@ func (s *Server) Failover(ctx context.Context, p Plan, keyFile string, otherIsOf
 	if err != nil {
 		return r, err
 	}
-	r.CertErr, err = s.waitForAPI(ctx)
+	r.CertErr, r.Again, err = s.waitForAPI(ctx)
 	r.API = time.Since(began)
 	return r, err
 }
@@ -320,8 +321,10 @@ func (s *Server) takeOver(ctx context.Context, p Plan, keyFile string, otherIsOf
 	return r, err
 }
 
-// waitForAPI asks this server through its own published port.
-func (s *Server) waitForAPI(parent context.Context) (certErr, err error) {
+// waitForAPI asks this server through its own published port. Docker never starts
+// NetBird by itself, so if it ends while it starts, nobody else would do it
+// before the timer comes, or at all where there is none.
+func (s *Server) waitForAPI(parent context.Context) (certErr error, again int, err error) {
 	ctx, cancel := context.WithTimeout(parent, s.StartTimeout)
 	defer cancel()
 	last := errors.New("no answer yet")
@@ -331,18 +334,40 @@ func (s *Server) waitForAPI(parent context.Context) (certErr, err error) {
 			err = s.Probe(ctx, addr, s.Info.Domain)
 			var cert certError
 			if err == nil || errors.As(err, &cert) {
-				return err, nil
+				return err, again, nil
 			}
+		}
+		if s.startAgain(ctx) {
+			again++
 		}
 		if ctx.Err() == nil {
 			last = err // later ones only say that the time is over
 		}
 		select {
 		case <-ctx.Done():
-			return nil, fmt.Errorf("NetBird was started, but its API does not answer: %w%s", last, s.ended(parent))
+			return nil, again, fmt.Errorf("NetBird was started, but its API does not answer: %w%s", last, s.ended(parent))
 		case <-time.After(time.Second):
 		}
 	}
+}
+
+// startAgain starts NetBird if it has ended by itself, and reports whether it did.
+// The other server was looked at just before, so this does not do it again.
+func (s *Server) startAgain(ctx context.Context) bool {
+	unlock, ok, err := deploy.TryLock(s.Dir)
+	if !ok || err != nil {
+		return false // a person or the timer is at work here
+	}
+	defer unlock()
+	a, _, err := deploy.LoadActivation(s.Dir)
+	if err != nil || !a.Active {
+		return false // "peergate stop" has come meanwhile
+	}
+	if running, err := s.running(ctx); running || err != nil {
+		return false
+	}
+	_, err = s.Compose(ctx, "up", "--detach")
+	return err == nil
 }
 
 // ended says for an error message whether NetBird runs at all.

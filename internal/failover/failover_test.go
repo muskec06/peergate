@@ -306,9 +306,35 @@ func TestNoAnswerSaysWhy(t *testing.T) {
 			return docker(ctx, in, out, args...)
 		}
 		s.StartTimeout = 50 * time.Millisecond
-		_, err := s.waitForAPI(t.Context())
+		_, _, err := s.waitForAPI(t.Context())
 		if err == nil || !strings.Contains(err.Error(), "connection refused") || strings.Contains(err.Error(), "ended by itself") != tc.ended {
 			t.Errorf("running %v: %v", tc.running, err)
+		}
+	}
+}
+
+// NetBird ends while it starts: it is started again, but not against a stop.
+func TestNetBirdEndsWhileItStarts(t *testing.T) {
+	for _, active := range []bool{true, false} {
+		w := world{}
+		s := server(t, deploy.Standby, &w)
+		if err := deploy.SaveActivation(s.Dir, active, now); err != nil {
+			t.Fatal(err)
+		}
+		s.Docker = func(ctx context.Context, in io.Reader, out io.Writer, args ...string) error {
+			switch {
+			case slices.Contains(args, "port"):
+				io.WriteString(out, "127.0.0.1:443\n")
+				return nil
+			case slices.Contains(args, "up"):
+				w.running, w.answers = []string{"netbird-server"}, []string{"127.0.0.1:443"}
+			}
+			return w.docker(ctx, in, out, args...)
+		}
+		s.StartTimeout = 3 * time.Second
+		_, again, err := s.waitForAPI(t.Context())
+		if active && (again != 1 || err != nil) || !active && (again != 0 || err == nil) {
+			t.Errorf("active %v: started again %d times, %v", active, again, err)
 		}
 	}
 }

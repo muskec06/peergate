@@ -48,6 +48,10 @@ enough at any moment. A lost SSH connection does not end it; look with
 `peergate check host --dir /opt/peergate` whether it is done. If it says that NetBird
 runs on this server already, go on with the DNS record.
 
+If NetBird ends while it starts, the command starts it again and says so. If it says in the
+end that NetBird does not answer, look at why (`docker compose logs netbird-server` in
+`/opt/peergate`), then run the same command again.
+
 If something answers like NetBird but with an invalid certificate, neither server
 starts: renew that certificate or stop NetBird there.
 

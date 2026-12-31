@@ -78,6 +78,9 @@ func runFailover(args []string, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintf(stdout, "\nThis server is active: %d peers, data loaded after %.0fs, API after %.0fs.\n",
 		r.Content.Peers, r.Restore.Seconds(), r.API.Seconds())
+	if r.Again > 0 {
+		fmt.Fprintf(stdout, "NetBird ended by itself while it started and was started again (%d). Why: docker compose logs netbird-server\n", r.Again)
+	}
 	if r.CertErr != nil {
 		fmt.Fprintf(stdout, "WARNING: devices will not accept the certificate: %v\n", r.CertErr)
 	}

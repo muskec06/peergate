@@ -105,6 +105,10 @@ fail_failover() { # SERVER ADDRESS AT HOW; returns 1 if there are fewer commands
     got=$(curl -sSf --noproxy '*' --cacert "$work/ca.pem" --resolve "$domain:443:$2" -H "Authorization: Token $API_TOKEN" "$url/api/groups" 2>>"$log") && break
     sleep 0.5
   done
+  if grep -q "ended by itself" "$work/$s.out"; then
+    echo "$name-test:   $s, killed $when: NetBird ended by itself and was started again"
+    { echo "== $s, killed $when"; deployment "$s" logs --no-color --timestamps --tail 200 netbird-server; } >>"$details" 2>&1
+  fi
   jq -e 'any(.name == "in the backup")' <<<"$got" >/dev/null || bad "$s" "NetBird does not answer with the data of the backup"
   id=$(deployment "$s" ps -q postgres)
   [ -z "$(sql "$id" postgres "select datname from pg_database where datname like '%incoming'")" ] || bad "$s" "unfinished databases stay"
@@ -183,5 +187,13 @@ step "lose the SSH connection in the middle of it"
 hangup r1/server restore --file "$backup" --key "$work/backup.key" --replace "$domain" &
 hangup primary failover --file "$backup" --key "$work/backup.key" --confirm "$domain" --other-server-is-off
 wait $!
+step "NetBird ends while it starts"
+on primary stop || die "stop"
+on primary failover --file "$backup" --key "$work/backup.key" --confirm "$domain" --other-server-is-off & taker=$!
+# At once: a second later it may answer already.
+id=$(deployment primary ps -aq netbird-server)
+for _ in $(seq 1200); do $real_docker kill "$id" >>"$log" 2>&1 && break; sleep 0.05; done
+wait $taker || die "the failover fails: $(tail -1 "$work/primary.out")"
+grep -q "ended by itself" "$work/primary.out" && runs primary || die "NetBird was not started again: $(cat "$work/primary.out")"
 [ ! -e "$work/bad" ] || die "$(wc -l <"$work/bad") problems, see above"
 echo "$name-test: passed in ${SECONDS}s"
