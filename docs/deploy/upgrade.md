@@ -83,6 +83,34 @@ server"); stop the old one first with `peergate stop`.
 If the new PostgreSQL has another main version, `peergate upgrade` refuses. That upgrade is
 a restore into a new deployment.
 
+## The weekly check
+
+GitHub Actions looks every Monday for new versions and known vulnerabilities of everything a
+deployment runs (`.github/workflows/weekly.yml`). It changes nothing. If a person has to look,
+the run is red, and its summary says why. It asks about
+
+- a new version of NetBird, its dashboard, OpenTofu or the provider, or a new one of the same main
+  version of PostgreSQL (D-046) and of Traefik 3.7 (D-054);
+- an image that was built anew under the same version, mostly with corrected packages;
+- a critical vulnerability, one that is being attacked, or a severe one in the programs themselves.
+  Of severe ones in other packages of an image it gives only the number: they come and go
+  with each image, and only its makers can correct them;
+- known vulnerabilities in the libraries of peergate and its console.
+
+What to do when it is red:
+
+1. A new version or image: take it into a new peergate, with the tests. Attacks are known: today.
+2. A vulnerability without a new image: read what it needs. If it can wait, write a line with the
+   reason and a date into `scripts/weekly-known.txt`; from that date on it is red again.
+   If it cannot wait, close what it needs, or stop that part.
+3. "Not checked": start it again (Actions, weekly, Run workflow).
+
+GitHub writes to the person who made the schedule or changed it last, if their settings say so
+(Settings, Notifications, Actions). In a public repository it stops the schedule after 60 days
+without activity; the page of the workflow then shows a button to start it again.
+
+By hand: `scripts/weekly-check.py`, about 1 minute, 5 GB of disk.
+
 ## The NetBird clients
 
 They are updated on their own, not by peergate. Upgrade the servers first, then the

@@ -1,0 +1,16 @@
+# What scripts/weekly-check.py has found and a person has looked at: it is quiet about it
+# until the date. One line each:
+#   <image name, or the name of a version> <vulnerability, or version> <until> <why it can wait>
+# Nobody but the makers of the images can correct these. When a new image is taken, delete its lines.
+
+dashboard CVE-2026-4738 2027-02-15 in infback9 of the zlib that GDAL carries, by the CVE; the dashboard only serves files
+postgres CVE-2026-155441 2027-02-15 in kadmind of Kerberos, which does not run here
+netbird-server GHSA-7cfq-22r6-qp73 2027-02-15 in Docker Engine; NetBird has only its library
+netbird-server GHSA-fpmh-frq8-7rj8 2027-02-15 a crafted zstd stream can crash a program; no data gets out, waits for the next NetBird
+relay GHSA-fpmh-frq8-7rj8 2027-02-15 as in netbird-server
+netbird-server GHSA-mgcc-cww5-fp2q 2027-02-15 costs processor time if keys (JWK) of strangers are read; no data gets out, waits for the next NetBird
+netbird-server GO-2026-7037 2027-02-15 costs memory with crafted headers; no data gets out, waits for a NetBird built with Go 1.26.12
+netbird-server GO-2026-7051 2027-02-15 costs processor time with long host names; no data gets out, waits for a NetBird built with Go 1.26.12
+relay GO-2026-7051 2027-02-15 as in netbird-server
+netbird-server GO-2026-7052 2027-02-15 needs a hostile server behind a proxy; there is none here
+relay GO-2026-7052 2027-02-15 as in netbird-server

@@ -59,6 +59,7 @@ product. Details: docs/PROJECT.md (never read end to end, see below).
 - scripts/enroll-test.sh  (keys, gateways and notebooks from end to end, and gateways taken back, 1 minute; needs the lab after plan-test.sh and serve-test.sh)
 - scripts/load-test.sh [devices [clients]]  (NetBird and peergate with 100 to 1000 devices, 1 to 2 minutes, not in CI; log in /tmp/load-test.log)
 - scripts/outage-test.sh stop|silent|always [minutes]  (measures an outage, not in CI)
+- scripts/weekly-check.py  (new versions and vulnerabilities of all images, 1 to 2 minutes, 5 GB of disk; weekly in .github/workflows/weekly.yml; known findings in scripts/weekly-known.txt)
 - python3 scripts/progress.py  (progress summary; raw data for reports)
 
 ## Session routine

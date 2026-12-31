@@ -1,0 +1,36 @@
+# New versions and known vulnerabilities; see docs/deploy/upgrade.md, "The weekly check".
+name: weekly
+on:
+  schedule:
+    - cron: "41 4 * * 1"
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/weekly.yml
+      - scripts/weekly-check.py
+      - scripts/weekly-known.txt
+permissions:
+  contents: read
+jobs:
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: scripts/weekly-check.py
+
+  libraries:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+      - if: ${{ !cancelled() }}
+        run: npm audit --audit-level=high
+        working-directory: web

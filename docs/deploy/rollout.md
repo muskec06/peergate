@@ -61,7 +61,7 @@ Put these into a calendar that two people see. An alert tells some of them, but 
 | When | What |
 | --- | --- |
 | Each month | `peergate restore --verify` with the newest backup ([backup.md](backup.md)); a test alert; updates of the operating system on both servers |
-| Each month | New versions of peergate; security notices of NetBird. Not on the day a version appears ([upgrade.md](upgrade.md)) |
+| Each month | New versions of peergate. Not on the day a version appears. Has the weekly check run each Monday? ([upgrade.md](upgrade.md)) |
 | Twice a year | The failover drill ([failover.md](failover.md)) |
 | Twice a year | Go through users, devices and tokens in the dashboard, and delete what nobody knows |
 | Two weeks before it ends | The token of the console. NetBird ends it on the date chosen when it was made; the console then cannot read NetBird and says so |
