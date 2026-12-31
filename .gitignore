@@ -12,3 +12,4 @@ node_modules/
 web/dist/
 coverage.out
 .DS_Store
+__pycache__/
