@@ -321,9 +321,10 @@ func (s *Server) takeOver(ctx context.Context, p Plan, keyFile string, otherIsOf
 }
 
 // waitForAPI asks this server through its own published port.
-func (s *Server) waitForAPI(ctx context.Context) (certErr, err error) {
-	ctx, cancel := context.WithTimeout(ctx, s.StartTimeout)
+func (s *Server) waitForAPI(parent context.Context) (certErr, err error) {
+	ctx, cancel := context.WithTimeout(parent, s.StartTimeout)
 	defer cancel()
+	last := errors.New("no answer yet")
 	for {
 		addr, err := s.ownAddress(ctx)
 		if err == nil {
@@ -333,10 +334,21 @@ func (s *Server) waitForAPI(ctx context.Context) (certErr, err error) {
 				return err, nil
 			}
 		}
+		if ctx.Err() == nil {
+			last = err // later ones only say that the time is over
+		}
 		select {
 		case <-ctx.Done():
-			return nil, fmt.Errorf("NetBird was started, but its API does not answer: %w", err)
+			return nil, fmt.Errorf("NetBird was started, but its API does not answer: %w%s", last, s.ended(parent))
 		case <-time.After(time.Second):
 		}
 	}
+}
+
+// ended says for an error message whether NetBird runs at all.
+func (s *Server) ended(ctx context.Context) string {
+	if running, err := s.running(ctx); running || err != nil {
+		return ""
+	}
+	return "; it has ended by itself, see: docker compose logs netbird-server"
 }

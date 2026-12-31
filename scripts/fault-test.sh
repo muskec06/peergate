@@ -3,7 +3,8 @@
 # the middle of it, and does what a person would do then: the same command again.
 # Whatever the moment, that has to be enough, and until then nothing may run that
 # should not. Real Docker and PostgreSQL on this machine, no clients. Uses its own
-# containers and networks and removes them again. Command output: /tmp/fault-test.log.
+# containers and networks and removes them again. Command output: /tmp/fault-test.log,
+# and about each problem /tmp/fault-test.details.
 # fault-test.sh [NUMBER...]: only at these commands.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -15,6 +16,8 @@ clients_file=deploy/failover-test/clients.yml
 subnet=10.237
 . scripts/two-servers.sh
 
+details=/tmp/fault-test.details # stays when the rest is removed
+: >"$details"
 real_docker=$(command -v docker)
 # The docker that peergate finds: at command FAULT_AT it kills peergate. What the
 # killed one has begun goes on without it, as with a real kill.
@@ -66,7 +69,14 @@ sql() { docker exec "$1" psql -U netbird -d "$2" -Atc "$3" 2>>"$log"; }
 # bad SERVER TEXT: noted, so that one run shows all. "when" says at which moment.
 bad() {
   echo "$name-test:   $1, killed $when: $2" | tee -a "$work/bad"
-  { echo "== $1, killed $when: $2"; cat "$work/$1.count.command" "$work/$1.out"; } >>"$log" 2>&1 || true
+  {
+    echo "== $1, killed $when: $2"
+    cat "$work/$1.count.command" "$work/$1.out"
+    # What the containers say goes with it: the next command replaces them.
+    deployment "$1" ps -a
+    deployment "$1" logs --no-color --timestamps --tail 40 netbird-server postgres traefik
+    uptime
+  } 2>&1 | tee -a "$log" >>"$details" || true
 }
 # moment SERVER: the command that was the last one, in short.
 moment() { cut -c1-300 "$work/$1.count.command" | sed 's/.*--progress quiet //; s/ --.*//; s/exec [0-9a-f]*/exec/'; }

@@ -288,6 +288,31 @@ func TestFailoverRefuses(t *testing.T) {
 	}
 }
 
+// The message names the last reason, not only that the time is over, and says if
+// NetBird is not there any more.
+func TestNoAnswerSaysWhy(t *testing.T) {
+	for _, tc := range []struct {
+		running []string
+		ended   bool
+	}{{[]string{"netbird-server"}, false}, {nil, true}} {
+		w := world{running: tc.running}
+		s := server(t, deploy.Standby, &w)
+		docker := s.Docker
+		s.Docker = func(ctx context.Context, in io.Reader, out io.Writer, args ...string) error {
+			if slices.Contains(args, "port") {
+				io.WriteString(out, "127.0.0.1:443\n")
+				return nil
+			}
+			return docker(ctx, in, out, args...)
+		}
+		s.StartTimeout = 50 * time.Millisecond
+		_, err := s.waitForAPI(t.Context())
+		if err == nil || !strings.Contains(err.Error(), "connection refused") || strings.Contains(err.Error(), "ended by itself") != tc.ended {
+			t.Errorf("running %v: %v", tc.running, err)
+		}
+	}
+}
+
 func TestPlan(t *testing.T) {
 	s := server(t, deploy.Standby, &world{})
 	dir := t.TempDir()

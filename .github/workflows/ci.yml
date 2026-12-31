@@ -131,7 +131,9 @@ jobs:
       - run: scripts/fault-test.sh
       - name: fault log
         if: failure()
-        run: tail -n 100 /tmp/fault-test.log
+        run: |
+          tail -n 300 /tmp/fault-test.details
+          tail -n 60 /tmp/fault-test.log
 
   server:
     runs-on: ubuntu-latest
