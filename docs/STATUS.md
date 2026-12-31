@@ -5,7 +5,7 @@ Rules: CLAUDE.md -> "Session routine". When a phase ends, its gate step puts
 the next phase's table here.
 
 **Next step:** phase-8/01b-primary (waits for the owner's server; needs approval in that session)
-**Report counter:** 0/4 completed steps (interim report at 4; phase report at phase end)
+**Report counter:** 1/4 completed steps (interim report at 4; phase report at phase end)
 **Last report:** docs/reports/2026-12-30-phase-8-interim.md
 **Completed phases:** 0, 1, 2, 3, 4, 5, 6, 7
 
@@ -21,7 +21,7 @@ the next phase's table here.
 | 5 | Enrollment and gateways | 4 | done |
 | 6 | Monitoring and actions | 5 | done |
 | 7 | Release | 7 | done |
-| 8 | Pilot (real infrastructure) | 14 | active |
+| 8 | Pilot (real infrastructure) | 15 | active |
 
 ## Phase 8 — Pilot (real infrastructure)
 
@@ -41,10 +41,20 @@ the next phase's table here.
 | [06b-rollout](steps/phase-8/06b-rollout.md) | pending | |
 | [07-fault-injection](steps/phase-8/07-fault-injection.md) | done | c3a7c44 |
 | [08-versions](steps/phase-8/08-versions.md) | done | aae6fb7 |
+| [09-weekly-check](steps/phase-8/09-weekly-check.md) | done | 5ffc96f |
 
 ## Handover notes (last 3)
 
 Older notes: docs/history/phase-0.md, docs/history/phase-1.md, docs/history/phase-2.md, docs/history/phase-3.md, docs/history/phase-4.md, docs/history/phase-5.md, docs/history/phase-6.md, docs/history/phase-7.md
+
+### phase-8/09-weekly-check — done (5ffc96f)
+- What exists: .github/workflows/weekly.yml (Mondays 04:41 UTC, by hand, and when the check changes), scripts/weekly-check.py (`judge`, `newer`, `split_known`; scanner grype 0.124.0), scripts/weekly_check_test.py (in the CI job `test`), scripts/weekly-known.txt. How to answer it: docs/deploy/upgrade.md, "The weekly check".
+- Found: 11 entries that would be red, 8 different holes. None lets data out by its description: they cost processor time or memory, or need a part that does not run here. They wait for new images until 2027-02-15.
+- After taking a new image, delete its lines from weekly-known.txt; the check names lines that are not needed any more.
+- Next step will use: docs/pilot.md. **01b to 06b touch real machines: begin only with the owner's approval in that session.** Without servers, offered to the owner: the console inside the VPN, watching the devices behind a gateway (both need the owner's decision), wider tests.
+- Run: `scripts/weekly-check.py`
+- Decision: D-055.
+- Open/problem: not seen yet: a run by the schedule itself, and the e-mail of GitHub. In a public repository GitHub stops the schedule after 60 days without activity. The repository is still public.
 
 ### phase-8/08-versions — done (aae6fb7)
 - What exists: NetBird 0.86.1 (server, relay, clients of the tests, checksums in internal/enroll/gateway.go), OpenTofu 1.13.14 (GHSA-9jm2-7fph-28cr). Dashboard 2.104.0, PostgreSQL 17.12 and provider 0.0.11 are the newest already. Checked on 2026-12-30.
@@ -63,15 +73,6 @@ Older notes: docs/history/phase-0.md, docs/history/phase-1.md, docs/history/phas
 - Run: `scripts/fault-test.sh` (about 6 minutes; `scripts/fault-test.sh 7 20` only these commands, 1 minute)
 - Decision: D-053.
 - Open/problem: an empty `.peergate-restore-*` stays for an hour after a killed run, on purpose. Not covered: a full or broken disk. That a decision survives a power cut (fsync of the directory) is not tested. The repository is still public.
-
-### phase-8/06a-rehearsal — done (3d01fbe)
-- What exists: scripts/rollout-test.sh (CI job `rollout`), deploy/server-test/crowd.sh (many clients in one container), docs/deploy/rollout.md (list per group, when to stop, way back, handover, calendar). 8/06 is split: 06a this, 06b real.
-- Found and corrected: **after a failover the new server could stop itself** within seconds: the timer saw its own answer at the domain and took it for the other server (`checkOther` looks again whether NetBird runs here). `restore --replace` failed on a server with timers, because `peergate-start` started NetBird before the data was there (`deploy.Rebuild` writes "not active" first, the old directory moves before the containers go). A site could not be taken out of the plan: groups now change after the policies (`create_before_destroy`), and `plan apply` deletes peergate's keys for them (D-051).
-- Measured: 125 devices need 6 to 8 % of a processor and 0.5 to 0.8 GB; a restore with 124 devices connected takes 21 s until all are back.
-- Next step will use: docs/pilot.md. **01b to 06b touch real machines: begin only with the owner's approval in that session.**
-- Run: `scripts/rollout-test.sh` (about 6 minutes, 4 GB of memory)
-- Decision: D-051, D-052 (tests remove their containers when they pass).
-- Open/problem: a device deleted after a backup is known again after its restore (it did not connect by itself); the documents say to delete it once more. The repository is still public.
 
 ## Tried and rejected
 - QUIC for the relay (8/05a): with its own certificate and 443/udp open it was not faster than WebSocket through Traefik behind a carrier with 1 % losses (1.5 to 1.9 against 0.9 to 5.5 Mbit/s), so the relay stays behind Traefik.
